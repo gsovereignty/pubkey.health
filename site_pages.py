@@ -71,10 +71,11 @@ def spends(data, rows, watch=""):
     follow = ('<details class="follow"><summary>[ FOLLOW ME ]</summary><div class="menu">'
               '<a href="https://x.com/gsovereigntyg" target="_blank" rel="noopener">Twitter · @gsovereigntyg</a>'
               '<a href="https://primal.net/gsovereignty" target="_blank" rel="noopener">Nostr · gsovereignty</a></div></details>')
-    body = f"""<div class="shell"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span><span class="right">{tip}{follow}</span></div>
+    body = f"""<div class="shell top"><span class="right">{tip}{follow}</span></div>
 <h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1>
 <div class="moved" id="moved">{windows}</div>
 <section class="pending" id="pending" hidden><h2>Unconfirmed</h2><ul class="spends" id="unconfirmed"></ul></section>
+<div class="shell cmd"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span></div>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>
 <p class="watching" id="watching" hidden></p>

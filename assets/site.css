@@ -171,7 +171,9 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 
 /* the home page's head: a shell line, the heading, and the value moved; a way back to the top */
 .sc .shell{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 18px;color:var(--muted);font-size:12px;margin:28px 0 0}
-.sc .shell>span:first-child{white-space:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+.sc .shell.top{justify-content:flex-end}
+.sc .shell.cmd{margin:28px 0 10px}
+.sc .shell.cmd>span{white-space:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
 .sc .shell .tip{color:var(--accent);text-shadow:0 0 6px var(--accent-glow)}
 .sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:18px 0 22px;text-shadow:0 0 14px var(--glow)}
 .sc h1.hero::before{content:none}
