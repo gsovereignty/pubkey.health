@@ -265,11 +265,14 @@ def build(starting, tracker, site, indexer=None):
     here = Path(__file__).resolve().parent / "assets"
     blob, data["watch"] = watchlist(rows, live["said"])
     lines = json.dumps(spend_list(rows, live), separators=(",", ":"))
+    assets = {f"assets/{name}": (here / name).read_text()
+              for name in ("site.css", "site.js", "visit.js", "spends.js", "home.js", "flow.js", "outputs.js", "live.js")}
+    site_pages.VERSION.clear()           # each page names its assets with their hashes, so that a new build is never drawn with old ones
+    site_pages.VERSION.update({path.split("/", 1)[1]: hashlib.sha256(text.encode()).hexdigest()[:10] for path, text in assets.items()})
     files = {"index.html": site_pages.spends({"explorer": EXPLORER, "watch": data["watch"], "servers": SERVERS, "tip": data["tracker"]["chain_tip"]}, lines, blob),
              "years.html": site_pages.years(data), "flow.html": site_pages.flow(data), "about.html": site_pages.about(dict(data, servers=SERVERS)),
              "outputs.html": site_pages.outputs(dict(data, outputs=listing(rows)))}
-    files.update({f"assets/{name}": (here / name).read_text()
-                  for name in ("site.css", "site.js", "visit.js", "spends.js", "home.js", "flow.js", "outputs.js", "live.js")})
+    files.update(assets)
     old = site / "o"                     # the page per address that the site once had: no longer written, and taken away
     if old.is_dir():
         shutil.rmtree(old)

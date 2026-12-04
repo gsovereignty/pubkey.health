@@ -16,9 +16,9 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 
 SHELL = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="{base}assets/site.css">{extra_head}</head>
+<title>{title}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="{css}">{extra_head}</head>
 <body><div class="sc">{header}<div class="wrap">{body}</div></div>
-<script src="{base}assets/site.js"></script><script src="{base}assets/visit.js"></script>{scripts}{tail}</body></html>
+<script src="{site_js}"></script><script src="{visit_js}"></script>{scripts}{tail}</body></html>
 """
 
 
@@ -37,6 +37,13 @@ def moment(seconds):
 def years_between(earlier, later):
     return (later - earlier) / YEAR
 
+VERSION = {}            # each asset's short hash, set by build_site before the pages are written: {name: hash}
+
+
+def asset(base, name):
+    """An asset's address, with its hash in it: a changed file has a new address, so no browser keeps showing the old one from its cache."""
+    return f"{base}assets/{name}" + (f"?v={VERSION[name]}" if name in VERSION else "")
+
 
 def page(title, base, current, chip, body, data=None, script=None, tail="", bare=False):
     """One page around its `body`: the header and navigation every page has, and its figures written into the page itself.
@@ -53,8 +60,9 @@ def page(title, base, current, chip, body, data=None, script=None, tail="", bare
               f'<nav>{nav}</nav>' + (f'<span class="chip">{html.escape(chip)}</span>' if chip else "") + '</header>')
     header = "" if bare else header
     embed = "" if data is None else '<script type="application/json" id="data">' + json.dumps(data, separators=(",", ":")) + "</script>"
-    scripts = "".join(f'<script src="{base}assets/{name}"></script>' for name in script.split()) if script else ""
-    return SHELL.format(title=html.escape(title), base=base, extra_head=embed, header=header, body=body, scripts=scripts, tail=tail)
+    scripts = "".join(f'<script src="{asset(base, name)}"></script>' for name in script.split()) if script else ""
+    return SHELL.format(title=html.escape(title), css=asset(base, "site.css"), site_js=asset(base, "site.js"), visit_js=asset(base, "visit.js"),
+                        extra_head=embed, header=header, body=body, scripts=scripts, tail=tail)
 
 
 def spends(data, rows, watch=""):

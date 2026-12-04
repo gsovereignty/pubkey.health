@@ -468,6 +468,12 @@ history and no branch is used. It needs `gh`, logged in with rights to
 the repository. Between publishes the home page keeps itself current in
 the browser, through its own watching.
 
+GitHub Pages tells browsers to keep each file for ten minutes, and a
+phone's refresh does not always fetch a page's style sheet and scripts
+again. So each page names its assets with a short hash of their content
+(`assets/site.css?v=6c3a90a0f9`): a build that changes a file changes its
+address, and the old copy is never used with the new page.
+
 The domain is set in the repository's Pages settings. Its DNS points the
 apex at GitHub Pages (A records 185.199.108.153, 185.199.109.153,
 185.199.110.153 and 185.199.111.153; AAAA records 2606:50c0:8000::153,
