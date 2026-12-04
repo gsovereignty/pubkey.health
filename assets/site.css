@@ -1,4 +1,4 @@
-/* Sleeping coins: a phosphor terminal in the dark, a green-ink printout in the light. */
+/* Dormant coins: a phosphor terminal in the dark, a green-ink printout in the light. */
 :root{color-scheme:light dark;background:light-dark(#f2efe3,#050805)}
 body{margin:0}
 .sc{color-scheme:light dark;--bg:light-dark(#f2efe3,#050805);--fg:light-dark(#0d3a1c,#39ff6a);--muted:light-dark(#3d6648,#5fcf7e);--line:light-dark(#c3cdb6,#1b4a29);--soft:light-dark(#e8e4d4,#0a130c);--accent:light-dark(#8f4400,#ffb000);--never:light-dark(#1d5a86,#6cc8ff);--glow:light-dark(transparent,rgba(57,255,106,.32));--accent-glow:light-dark(transparent,rgba(255,176,0,.4));
@@ -167,12 +167,12 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .pending h2::after{content:" ]"}
 
 /* the home page's head: a shell line, armor, the heading, and the value moved */
-.sc .shell{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 18px;color:var(--muted);font-size:12px;margin:18px 0 0}
+.sc .shell{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 18px;color:var(--muted);font-size:12px;margin:28px 0 0}
+.sc .shell>span:first-child{white-space:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
 .sc .shell .tip{color:var(--accent);text-shadow:0 0 6px var(--accent-glow)}
 .sc .armor{color:var(--muted);font-size:12px;letter-spacing:.08em;margin:18px 0 0}
-.sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:10px 0 12px;text-shadow:0 0 14px var(--glow)}
+.sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:10px 0 22px;text-shadow:0 0 14px var(--glow)}
 .sc h1.hero::before{content:none}
-.sc .lede{max-width:760px;color:var(--muted);line-height:1.6;margin:0 0 22px}
 .sc .moved{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);margin:0 0 22px}
 .sc .moved .cell{padding:12px 16px;border-left:1px dashed var(--line);display:flex;flex-direction:column;gap:2px;min-width:0}
 .sc .moved .cell:first-child{border-left:0}
@@ -180,7 +180,7 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .moved b{font-size:24px;font-weight:700;color:var(--accent);text-shadow:0 0 8px var(--accent-glow);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc .wrap>.armor:last-child{margin-bottom:28px}
 @media (max-width:760px){
-.sc h1.hero{font-size:24px}
+.sc h1.hero{font-size:20px}
 .sc .moved{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sc .moved .cell:nth-child(3){border-left:0}
 .sc .moved .cell:nth-child(n+3){border-top:1px dashed var(--line)}

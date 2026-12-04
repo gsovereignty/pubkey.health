@@ -1,5 +1,7 @@
 # pubkey.health
 
+The site is called "Dormant coins".
+
 Every pay-to-pubkey Bitcoin output made in 2009–2010 and still unspent after
 block 100,410, followed until it is first spent. The site is static files,
 rebuilt as spends happen, and can be hosted anywhere.
@@ -244,24 +246,26 @@ scripts are under `assets/` (`spends.js` draws the home page's list,
 
 **The look.** Retro cypherpunk, all in `assets/site.css`: monospace
 throughout (the system's own, so no font is fetched), sharp corners,
-dashed rules, faint scanlines, a `>` prompt and blinking cursor on the
-title, and bracketed tags (`[UNCONFIRMED]`, `[Spends]`). The page follows
+dashed rules, faint scanlines, a `>` prompt on the title, a blinking
+cursor on the home page's heading, and bracketed tags (`[UNCONFIRMED]`, `[Spends]`). The page follows
 the system's light or dark setting (`color-scheme: light dark` on the
 page, every colour a `light-dark()` variable on `.sc`): in the dark,
 green phosphor on black with amber values and a slight glow; in the
 light, green ink on paper with brown values and no glow. The cursor
 stops blinking when the system asks for reduced motion.
 
-**The home page's head.** A shell line saying what the site follows
-(`$ follow --script p2pk --created-before 2011-01-01 --unspent-at-block
-100410 --until first-spend`) with the chain tip on record, written in at
-build time; the heading "> GENESIS-ERA COINS > ARE MOVING" between
-PGP-style armor lines; a line on what is followed; and four boxes with
-the value moved in the last 24 hours, 7 days, 30 days and 365 days, each
-with its count of outputs. `spends.js` works those out in the browser
-from the lines the page carries and what its own watching adds, by when
-each output was moved (a spend in the mempool counts from when it was
-seen), and works them out again each minute and on each change.
+**The home page's head.** The home page has no header and no menus: the
+other pages keep theirs, and are reached from there by their addresses.
+It opens on a shell line, `s@15171031~$ tail -f /var/log/utxo/p2pk.log |
+grep --line-buffered -E 'created=(2009|2010)'`, kept on one line (it
+scrolls sideways on a phone rather than breaking), with the chain tip on
+record written in at build time; then the heading "> GENESIS-ERA COINS >
+ARE MOVING TO SAFETY" between PGP-style armor lines ("DORMANT COIN LOG");
+and four boxes with the value moved in the last 24 hours, 7 days, 30 days
+and 365 days, each with its count of outputs. `spends.js` works those out
+in the browser from the lines the page carries and what its own watching
+adds, by when each output was moved (a spend in the mempool counts from
+when it was seen), and works them out again each minute and on each change.
 
 **The home page.** One line per first spend, the latest first: what the
 output was worth, the output, how long ago it was created, how long ago

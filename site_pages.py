@@ -38,18 +38,20 @@ def years_between(earlier, later):
     return (later - earlier) / YEAR
 
 
-def page(title, base, current, chip, body, data=None, script=None, tail=""):
+def page(title, base, current, chip, body, data=None, script=None, tail="", bare=False):
     """One page around its `body`: the header and navigation every page has, and its figures written into the page itself.
 
     `base` is the path back to the site's root: nothing for the pages at it, `../` for an output's.
     `tail` is what comes last of all, after the page can be seen: large, and not needed to draw it.
+    `bare` leaves out the header and its menus (the home page).
     """
     nav = "".join(f'<a{" aria-current=\"page\"" if name == current else ""} href="{base}{target}">{name}</a>'
                   for name, target in (("Spends", "index.html"), ("Charts", "years.html"), ("Creation to spend", "flow.html"),
                                        ("Outputs", "outputs.html"), ("About", "about.html")))
-    header = (f'<header><div class="brand"><a href="{base}index.html">Sleeping coins</a>'
+    header = (f'<header><div class="brand"><a href="{base}index.html">Dormant coins</a>'
               '<small>every pay-to-pubkey output of 2009–2010 still unspent after block 100,410</small></div>'
               f'<nav>{nav}</nav>' + (f'<span class="chip">{html.escape(chip)}</span>' if chip else "") + '</header>')
+    header = "" if bare else header
     embed = "" if data is None else '<script type="application/json" id="data">' + json.dumps(data, separators=(",", ":")) + "</script>"
     scripts = "".join(f'<script src="{base}assets/{name}"></script>' for name in script.split()) if script else ""
     return SHELL.format(title=html.escape(title), base=base, extra_head=embed, header=header, body=body, scripts=scripts, tail=tail)
@@ -66,20 +68,19 @@ def spends(data, rows, watch=""):
     tip = f'<span class="tip">[ TIP {data["tip"]:,} ]</span>' if data.get("tip") else ""
     windows = "".join(f'<div class="cell" data-window="{seconds}"><span>// MOVED_{name}</span><b>— BTC</b><small>&nbsp;</small></div>'
                       for name, seconds in (("24H", 86400), ("7D", 7 * 86400), ("30D", 30 * 86400), ("1Y", 365 * 86400)))
-    body = f"""<div class="shell"><span>$ follow --script p2pk --created-before 2011-01-01 --unspent-at-block 100410 --until first-spend</span>{tip}</div>
-<div class="armor">-----BEGIN SLEEPING COIN LOG-----</div>
-<h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING<span class="cursor">_</span></h1>
-<p class="lede">Every pay-to-pubkey output mined before 2011 and still unspent after block 100,410, followed until it is first spent. No addresses. No intermediaries. Just keys.</p>
+    body = f"""<div class="shell"><span>s@15171031~$ tail -f /var/log/utxo/p2pk.log | grep --line-buffered -E 'created=(2009|2010)'</span>{tip}</div>
+<div class="armor">-----BEGIN DORMANT COIN LOG-----</div>
+<h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1>
 <div class="moved" id="moved">{windows}</div>
 <section class="pending" id="pending" hidden><h2>Unconfirmed</h2><ul class="spends" id="unconfirmed"></ul></section>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>
 <p class="watching" id="watching" hidden></p>
-<div class="armor">-----END SLEEPING COIN LOG-----</div>"""
+<div class="armor">-----END DORMANT COIN LOG-----</div>"""
     tail = f'<script type="application/json" id="lines">{rows}</script>'
     if watch:
         tail += f'<script type="application/octet-stream" id="watch">{watch}</script>'
-    return page("Sleeping coins", "", "Spends", "", body, data, "spends.js live.js", tail)
+    return page("Dormant coins", "", "Spends", "", body, data, "spends.js live.js", tail, bare=True)
 
 
 def years(data):
@@ -108,7 +109,7 @@ def years(data):
 </div>
 <p class="note warn" id="flagged" hidden></p>
 <footer>{footer}</footer>""".format(asof=day(data["asof"]["at"]), pending=data["totals"]["pending"], never=f"{data['totals']['unspent']:,}", footer=data["footer"])
-    return page("Charts · Sleeping coins", "", "Charts", data["chip"], body, data, "home.js")
+    return page("Charts · Dormant coins", "", "Charts", data["chip"], body, data, "home.js")
 
 
 def flow(data):
@@ -123,7 +124,7 @@ def flow(data):
   <ul class="feed" id="latest"></ul>
 </section>
 <footer>{footer}</footer>""".format(pending=data["totals"]["pending"], footer=data["footer"])
-    return page("Creation to spend · Sleeping coins", "", "Creation to spend", data["chip"], body, data, "flow.js")
+    return page("Creation to spend · Dormant coins", "", "Creation to spend", data["chip"], body, data, "flow.js")
 
 
 def outputs(data):
@@ -137,7 +138,7 @@ def outputs(data):
 <div class="twrap"><table class="tbl"><thead><tr><th>Address</th><th class="r">BTC</th><th>Made in</th><th>First spent in</th></tr></thead><tbody id="rows"></tbody></table></div>
 <button class="more" id="more" type="button" hidden>More</button>
 <footer>{footer}</footer>""".format(footer=data["footer"])
-    return page("Outputs · Sleeping coins", "", "Outputs", data["chip"], body, data, "outputs.js")
+    return page("Outputs · Dormant coins", "", "Outputs", data["chip"], body, data, "outputs.js")
 
 
 def about(data):
@@ -184,7 +185,7 @@ def about(data):
 <p>The site is static files, rebuilt as spends happen; it can be hosted anywhere. The code, the starting data and the tracker are described in the repository's README, with what runs where and how to stop it.</p>
 </div>
 <footer>{data['footer']}</footer>"""
-    return page("About · Sleeping coins", "", "About", data["chip"], body)
+    return page("About · Dormant coins", "", "About", data["chip"], body)
 
 
 def output_page(address, rows, as_of, chip, footer):
@@ -218,4 +219,4 @@ def output_page(address, rows, as_of, chip, footer):
             f'<h1><span class="mono">{address}</span></h1>' + "".join(sections)
             + '<p class="note">Transactions open on mempool.space. Block times are their headers\' own, in UTC.</p>'
             f'<footer>{footer}</footer>')
-    return page(f"{address} · Sleeping coins", "../", "Outputs", chip, body)
+    return page(f"{address} · Dormant coins", "../", "Outputs", chip, body)
