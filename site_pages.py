@@ -78,14 +78,16 @@ def spends(data, rows, watch=""):
             'Should public keys ever be broken (a large quantum computer is the threat usually named), exposed coins go first.</p>'
             '<p><b>Use a new address for every payment, and never pay into one you have spent from.</b></p>'
             '</div></details>')
+    words = "s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk".split()
+    command = " ".join(f'<span class="w">{html.escape(word)}</span>' for word in words)   # each word whole: a phone breaks the line only between them
     body = f"""<div class="head"><h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1><div class="shell top"><span class="right">{tip}{safe}{follow}</span></div></div>
-<div class="shell cmd"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span></div>
+<div class="shell cmd"><span>{command}</span>{tip.replace('class="tip"', 'class="tip phone"')}</div>
 <div class="moved" id="moved">{windows}</div>
 <section class="pending" id="pending" hidden><h2>Mempool</h2><ul class="spends" id="unconfirmed"></ul></section>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>
 <p class="watching" id="watching" hidden></p>
-<a class="totop" id="totop" href="#" aria-label="Back to top" hidden>[ ↑ TOP ]</a>"""
+<a class="totop" id="totop" href="#" aria-label="Back to top" hidden><span class="word">[ </span>↑<span class="word"> TOP ]</span></a>"""
     tail = f'<script type="application/json" id="lines">{rows}</script><script>window.sleepingLines && sleepingLines()</script>'
     if watch:
         tail += f'<script type="application/octet-stream" id="watch">{watch}</script>'

@@ -78,6 +78,13 @@ their own above it, hidden while there are none.
       for (; drawn < Math.min(target, order.length); drawn++) list.insertAdjacentHTML("beforeend", line(order[drawn]));
       end.hidden = drawn >= order.length;
     }).observe(end);
+    const narrow = window.matchMedia("(max-width:900px)");          // on a narrow screen the whole row opens the spend, not only its small link
+    document.addEventListener("click", (event) => {
+      const li = event.target.closest(".spends li");
+      if (!li || !narrow.matches || event.target.closest("a")) return;
+      const link = li.querySelector("a.go");
+      if (link) window.open(link.href, "_blank", "noopener");
+    });
     const menus = document.querySelectorAll(".shell details");   // one of the head's menus open at a time
     for (const menu of menus) menu.addEventListener("toggle", () => { if (menu.open) for (const other of menus) if (other !== menu) other.open = false; });
     const top = document.getElementById("totop");

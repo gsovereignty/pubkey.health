@@ -135,7 +135,13 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .pending{border:1px solid var(--accent);padding:6px 14px 4px;margin:16px 0 18px}
 .sc .pending h2{display:block;color:var(--accent);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:4px 0 2px}
 .sc .pending[hidden]{display:none}
-@media (max-width:900px){.sc .spends li{display:flex;flex-wrap:wrap;gap:2px 14px}}
+@media (max-width:900px){               /* a narrow screen: each spend on two lines, the amount and when it moved, then since when it slept; the row opens the spend */
+.sc .spends li{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"val m" "t t";gap:3px 12px;padding:9px 0;cursor:pointer}
+.sc .spends .val{grid-area:val;text-align:left}
+.sc .spends .m{grid-area:m;text-align:right}
+.sc .spends li>.t{grid-area:t;font-size:12px}
+.sc .spends .go{padding:2px 6px;margin-left:4px}
+}
 @media (max-width:760px){.sc .controls input{min-width:0;flex:1}.sc dl{grid-template-columns:1fr}}
 
 /* retro cypherpunk: scanlines, a prompt, a cursor, bracketed tags */
@@ -183,7 +189,7 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .moved span,.sc .moved small{color:var(--muted);font-size:12px}
 .sc .moved b{font-size:24px;font-weight:700;color:var(--accent);text-shadow:0 0 8px var(--accent-glow);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:760px){
-.sc h1.hero{font-size:20px}
+.sc h1.hero{font-size:clamp(17px,5.9vw,30px)}
 .sc .moved{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sc .moved .cell:nth-child(3){border-left:0}
 .sc .moved .cell:nth-child(n+3){border-top:1px dashed var(--line)}
@@ -211,3 +217,29 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .head h1.hero{margin:0 0 22px}
 .sc .head .shell.top{margin:0;flex:none}
 @media (max-width:700px){.sc .head{flex-direction:column-reverse;align-items:stretch}}
+.sc .shell .tip.phone{display:none}
+@media (max-width:700px){               /* a phone: the two buttons side by side over the heading, the tip under it with the command, which wraps */
+.sc .head .shell.top,.sc .head .shell.top .right{width:100%}
+.sc .shell.top .tip{display:none}
+.sc .shell.top .right{flex-wrap:nowrap;gap:10px}
+.sc .shell.top .follow{flex:1 1 0}
+.sc .shell.top .follow summary{justify-content:center;min-height:44px}
+.sc .head h1.hero{margin:8px 0 18px}
+.sc .shell.cmd{display:block;margin:-8px 0 18px;font-size:11px;line-height:1.5}
+.sc .shell.cmd>span{display:block;white-space:normal;overflow:visible}
+.sc .shell.cmd .w{white-space:nowrap}
+.sc .shell .tip.phone{display:block;margin-top:6px}
+.sc .pending{padding:4px 10px 2px}
+.sc .totop{width:44px;height:44px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:20px;right:14px;bottom:14px}
+.sc .totop[hidden]{display:none}
+.sc .totop .word{display:none}
+.sc .watching{margin-bottom:84px}
+}
+@media (max-width:700px){.sc .shell.top .follow summary{white-space:nowrap}}
+@media (max-width:380px){               /* a small phone: narrower margins, and the rows and figures a size down so that nothing runs over */
+.sc .wrap{padding:0 14px}
+.sc .spends li{font-size:12px;column-gap:8px}
+.sc .spends .go{margin-left:2px;padding:2px 4px}
+.sc .moved b{font-size:14px}
+.sc .shell.top .follow summary{padding:6px 4px;letter-spacing:.02em;font-size:12px}
+}

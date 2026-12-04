@@ -260,10 +260,9 @@ stops blinking when the system asks for reduced motion.
 other pages keep theirs, and are reached from there by their addresses.
 It opens on the heading "> GENESIS-ERA COINS > ARE MOVING TO SAFETY",
 level with the chain tip on record (written in at build time) and the
-buttons at the top right (on a phone those sit above the heading);
+buttons at the top right;
 directly below it a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
-utxo-filter --since genesis --until 2011-01-01 --script p2pk`, kept on one
-line (it scrolls sideways on a phone rather than breaking); and four boxes with the value moved in
+utxo-filter --since genesis --until 2011-01-01 --script p2pk`; and four boxes with the value moved in
 the last 24 hours, 7 days, 30 days and 365 days, each with its count of outputs. `spends.js` works those out
 in the browser from the lines the page carries and what its own watching
 adds, by when each output was moved (a spend in the mempool counts from
@@ -446,6 +445,17 @@ signatures of BIP-340's own test vectors. Opened on 127.0.0.1 or
 localhost the page sends nothing unless `?count=on` is in its address;
 `?count=off` stops it anywhere. The events are public: anyone can count
 them, or send events with the same tag.
+
+**On a phone.** Under 700px wide the two buttons sit side by side across
+the top, at full width, over the heading; the heading's size follows the
+screen's width so that its longer line just fits; the command wraps,
+breaking only between its words, with the chain tip under it. Under 900px
+each spend takes two lines, the amount and "moved … ago" with its "↗"
+on the first and "dormant since …" on the second, and tapping anywhere on
+the row opens the spend on mempool.space. The back-to-top button is a
+44px square "↑", with room left under the list so that it covers no row.
+Under 380px the margins narrow and the rows and figures go a size down,
+so that nothing runs over at 320px.
 
 ## Publishing
 
