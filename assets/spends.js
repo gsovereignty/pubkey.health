@@ -2,7 +2,8 @@
 
 Each line says how long ago the output was created and how long ago it was moved, in round relative time, and links the spending transaction on
 mempool.space. What the page carries is written into it last of all (build_site.spend_list) and drawn a few hundred lines at a time as the page is
-scrolled; what the page's own watching finds (live.js) is added at the top as it comes.
+scrolled; what the page's own watching finds (live.js) is added as it comes. Spends still in the mempool are not in the list: they are in a box of
+their own above it, hidden while there are none.
 */
 (() => {
   "use strict";
@@ -15,6 +16,7 @@ scrolled; what the page's own watching finds (live.js) is added at the top as it
     const FIRST = 300, MORE = 1000;     // lines drawn to begin with, and each time the end of them comes into view
     const MINUTE = 60, HOUR = 3600, DAY = 86400, MONTH = 365.25 * DAY / 12, YEAR = 365.25 * DAY;
     const list = document.getElementById("spends"), end = document.getElementById("more");
+    const box = document.getElementById("pending"), waiting = document.getElementById("unconfirmed");
     const rows = new Map();              // output → { made, moved, sats, key, tx, mempool }
     let order = [], drawn = 0, target = FIRST;
 
@@ -35,11 +37,15 @@ scrolled; what the page's own watching finds (live.js) is added at the top as it
       return `<li${row.mempool ? ' class="mempool"' : ""}><b class="val">${btc}</b><span class="out mono">${row.key}</span>`
         + when("created", row.made) + when("moved", row.moved)
         + `<a class="tx" href="${data.explorer}${row.tx}" target="_blank" rel="noopener">${row.tx.slice(0, 12)}…</a>`
-        + (row.mempool ? '<i class="tag">unconfirmed</i>' : "<i></i>") + "</li>";
+        + "<i></i></li>";
     };
 
-    function render() {                 // the mempool first, then the latest moved first: drawn again as far as it was drawn
-      order = [...rows.values()].sort((x, y) => (y.mempool ? 1 : 0) - (x.mempool ? 1 : 0) || y.moved - x.moved);
+    function render() {                 // the mempool in its box, the rest the latest moved first: drawn again as far as it was drawn
+      const all = [...rows.values()].sort((x, y) => y.moved - x.moved);
+      const pending = all.filter((row) => row.mempool);
+      waiting.innerHTML = pending.map(line).join("");
+      box.hidden = !pending.length;
+      order = all.filter((row) => !row.mempool);
       list.innerHTML = "";
       for (drawn = 0; drawn < Math.min(target, order.length); drawn++) list.insertAdjacentHTML("beforeend", line(order[drawn]));
       end.hidden = drawn >= order.length;
@@ -52,7 +58,7 @@ scrolled; what the page's own watching finds (live.js) is added at the top as it
     }).observe(end);
     setInterval(() => {                 // the lines say how long ago: said again as time passes
       const now = Date.now() / 1000;
-      for (const cell of list.querySelectorAll("[data-at]")) cell.textContent = `${cell.dataset.word} ${ago(now - cell.dataset.at)}`;
+      for (const cell of document.querySelectorAll(".spends [data-at]")) cell.textContent = `${cell.dataset.word} ${ago(now - cell.dataset.at)}`;
     }, 60000);
 
     // what the page's own watching finds, and how far it has got

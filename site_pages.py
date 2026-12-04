@@ -60,9 +60,11 @@ def spends(data, rows, watch=""):
 
     `rows` is build_site.spend_list, as JSON, written last of all with what
     the page watches on its own (build_site.watchlist): spends.js draws the
-    lines, and live.js adds at the top what it finds.
+    lines, and live.js adds what it finds. Spends still in the mempool go in a
+    box of their own above the list, hidden while there are none.
     """
-    body = """<ul class="spends" id="spends"></ul>
+    body = """<section class="pending" id="pending" hidden><h2>Unconfirmed</h2><ul class="spends" id="unconfirmed"></ul></section>
+<ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>
 <p class="watching" id="watching" hidden></p>"""
     tail = f'<script type="application/json" id="lines">{rows}</script>'

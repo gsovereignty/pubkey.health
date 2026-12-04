@@ -129,6 +129,9 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .spends li.mempool [data-word="moved"]{color:var(--accent)}
 .sc .spends .tx{color:var(--fg);text-decoration:none;border-bottom:1px dotted var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 .sc .watching{color:var(--muted);font-size:12px;margin:16px 0 0}
+.sc .pending{border:1px solid var(--accent);padding:6px 14px 4px;margin:16px 0 18px}
+.sc .pending h2{display:block;color:var(--accent);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:4px 0 2px}
+.sc .pending[hidden]{display:none}
 @media (max-width:900px){.sc .spends li{display:flex;flex-wrap:wrap;gap:2px 14px}}
 @media (max-width:760px){.sc .controls input{min-width:0;flex:1}.sc dl{grid-template-columns:1fr}}
 
@@ -160,3 +163,5 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .seg button[aria-pressed="true"]{text-shadow:none}
 .sc .tooltip{text-shadow:none}
 .sc ::selection{background:var(--fg);color:var(--bg)}
+.sc .pending h2::before{content:"[ "}
+.sc .pending h2::after{content:" ]"}

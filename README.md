@@ -257,8 +257,10 @@ output was worth, the output, how long ago it was created, how long ago
 it was moved, and a link to the spending transaction on mempool.space.
 The times are relative and in round words — "created 17 years ago",
 "moved 2 hours ago" — said again as the page stays open. A spend still in
-the mempool is kept above the rest, marked "unconfirmed", and its "moved"
-is when the spend was first seen. `build_site.spend_list` writes the
+the mempool is not in the list: it is in a box of its own above it,
+headed "Unconfirmed" and hidden while there are none, and its "moved" is
+when the spend was first seen. Once it is in a block it leaves the box
+for its place in the list. `build_site.spend_list` writes the
 lines into the page last of all, after everything there is to see, and
 they are drawn three hundred at a time as the page is scrolled.
 
