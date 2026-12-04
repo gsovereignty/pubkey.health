@@ -242,6 +242,16 @@ and there is no backend. The pages are `site_pages.py`; the style and the
 scripts are under `assets/` (`spends.js` draws the home page's list,
 `live.js` is the page's own watching).
 
+**The look.** Retro cypherpunk, all in `assets/site.css`: monospace
+throughout (the system's own, so no font is fetched), sharp corners,
+dashed rules, faint scanlines, a `>` prompt and blinking cursor on the
+title, and bracketed tags (`[UNCONFIRMED]`, `[Spends]`). The page follows
+the system's light or dark setting (`color-scheme: light dark` on the
+page, every colour a `light-dark()` variable on `.sc`): in the dark,
+green phosphor on black with amber values and a slight glow; in the
+light, green ink on paper with brown values and no glow. The cursor
+stops blinking when the system asks for reduced motion.
+
 **The home page.** One line per first spend, the latest first: what the
 output was worth, the output, how long ago it was created, how long ago
 it was moved, and a link to the spending transaction on mempool.space.

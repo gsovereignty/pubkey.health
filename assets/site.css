@@ -1,7 +1,9 @@
-/* Sleeping coins: from the mockup's Year panels, with what the other pages need. */
-.sc{--bg:light-dark(#ffffff,#0f1114);--fg:light-dark(#17191d,#e9ebee);--muted:light-dark(#616873,#9aa2ad);--line:light-dark(#e3e6ea,#262b32);--soft:light-dark(#f5f6f8,#161a20);--accent:light-dark(#c2410c,#fb923c);--never:light-dark(#3b6ea5,#7fb0e0);
+/* Sleeping coins: a phosphor terminal in the dark, a green-ink printout in the light. */
+:root{color-scheme:light dark;background:light-dark(#f2efe3,#050805)}
+body{margin:0}
+.sc{color-scheme:light dark;--bg:light-dark(#f2efe3,#050805);--fg:light-dark(#0d3a1c,#39ff6a);--muted:light-dark(#3d6648,#5fcf7e);--line:light-dark(#c3cdb6,#1b4a29);--soft:light-dark(#e8e4d4,#0a130c);--accent:light-dark(#8f4400,#ffb000);--never:light-dark(#1d5a86,#6cc8ff);--glow:light-dark(transparent,rgba(57,255,106,.32));--accent-glow:light-dark(transparent,rgba(255,176,0,.4));
 --accent-dim:color-mix(in srgb,var(--accent) 42%,transparent);--accent-soft:color-mix(in srgb,var(--accent) 11%,transparent);
-background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;min-height:100vh}
+background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;text-shadow:0 0 5px var(--glow);min-height:100vh;position:relative}
 .sc.tone-b{--accent:light-dark(#0f766e,#2dd4bf)}
 .sc.tone-c{--accent:light-dark(#6d28d9,#a78bfa)}
 .sc *{box-sizing:border-box}
@@ -10,21 +12,21 @@ background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystem
 .sc .brand small{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-weight:400;font-size:12px}   /* the space left beside the title, an ellipsis at its end */
 .sc nav{display:flex;gap:18px;color:var(--muted);flex:none}
 .sc nav [aria-current]{color:var(--fg)}
-.sc .chip{border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted);font-size:12px;white-space:nowrap}
+.sc .chip{border:1px solid var(--line);border-radius:0;padding:3px 10px;color:var(--muted);font-size:12px;white-space:nowrap}
 .sc .wrap{max-width:1120px;margin:0 auto;padding:0 26px}
 .sc .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0 22px}
-.sc .stat{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.sc .stat{padding:12px 14px;border:1px solid var(--line);border-radius:0;background:var(--soft)}
 .sc .stat b{display:block;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.2}
 .sc .stat span{color:var(--muted);font-size:12px}
 .sc .stat.now{border-color:var(--accent);background:var(--accent-soft)}
 .sc h2{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;font-size:15px;font-weight:500;margin:0 0 10px}
 .sc h2 small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:2px}
 .sc section{margin-bottom:22px}
-.sc .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.sc .seg{display:inline-flex;border:1px solid var(--line);border-radius:0;overflow:hidden;flex:none}
 .sc .seg button{font:inherit;color:var(--muted);background:transparent;border:0;padding:4px 11px;min-width:30px}
 .sc .seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 .sc .years{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:10px}
-.sc figure.yp{margin:0;padding:8px 10px 6px;border:1px solid var(--line);border-radius:10px}
+.sc figure.yp{margin:0;padding:8px 10px 6px;border:1px solid var(--line);border-radius:0}
 .sc figure.yp.now{border-color:var(--accent);background:var(--accent-soft)}
 .sc figure.yp figcaption{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted);margin-bottom:4px}
 .sc figure.yp figcaption b{font-weight:500;color:var(--fg);font-size:13px}
@@ -41,7 +43,7 @@ background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystem
 .sc .sizes .n{font-weight:500;font-variant-numeric:tabular-nums;text-align:right}
 .sc .sizes .b{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;min-width:96px}
 .sc .legend{display:flex;gap:20px;align-items:center;color:var(--muted);font-size:12px;margin:8px 0 0}
-.sc .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.sc .sw{display:inline-block;width:10px;height:10px;border-radius:0;margin-right:6px;vertical-align:-1px}
 .sc .sw.spent{background:var(--accent)}
 .sc .sw.never{background:var(--never)}
 .sc .cols,.sc .bcols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
@@ -64,8 +66,8 @@ background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystem
 .sc .tbl .r{text-align:right}
 .sc .tbl a{color:var(--fg);text-decoration:none;border-bottom:1px dotted var(--muted)}
 .sc .tbl tr.pending td{background:var(--accent-soft)}
-.sc .tag{display:inline-block;border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:0 8px;font-size:12px;font-style:normal;white-space:nowrap}
-.sc .detail{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--soft)}
+.sc .tag{display:inline-block;border:1px solid var(--accent);color:var(--accent);border-radius:0;padding:0 8px;font-size:12px;font-style:normal;white-space:nowrap}
+.sc .detail{border:1px solid var(--line);border-radius:0;padding:12px 14px;background:var(--soft)}
 .sc .detail h3{font-size:15px;font-weight:500;margin:0}
 .sc .detail p{color:var(--muted);margin:2px 0 8px;font-size:12px}
 .sc .detail ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 18px}
@@ -90,12 +92,12 @@ background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystem
 .sc .crumb{color:var(--muted);font-size:12px;margin:16px 0 0}
 .sc .crumb a{color:var(--muted);text-decoration:none}
 .sc .crumb a:hover{color:var(--fg)}
-.sc .status{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;white-space:nowrap}
+.sc .status{display:inline-block;border:1px solid var(--line);border-radius:0;padding:2px 10px;font-size:12px;white-space:nowrap}
 .sc .status.never{border-color:var(--never);color:var(--never)}
 .sc .status.spent{border-color:var(--accent);color:var(--accent)}
 .sc .status.mempool{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .sc .status.flagged{border-color:#b45309;color:#b45309;background:color-mix(in srgb,#b45309 11%,transparent)}
-.sc .output{border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:14px 16px;margin:0 0 14px;max-width:860px}
+.sc .output{border:1px solid var(--line);border-radius:0;background:var(--soft);padding:14px 16px;margin:0 0 14px;max-width:860px}
 .sc .output .line{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
 .sc .output .line b{font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
 .sc dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:0;font-size:14px}
@@ -109,14 +111,14 @@ background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystem
 .sc .prose h2{margin-top:30px;font-size:17px}
 .sc .prose p,.sc .prose li{color:var(--fg);line-height:1.6}
 .sc .prose li{margin-bottom:6px}
-.sc .prose code{font-size:13px;background:var(--soft);padding:1px 5px;border-radius:4px}
+.sc .prose code{font-size:13px;background:var(--soft);padding:1px 5px;border-radius:0}
 .sc .controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:0 0 14px}
-.sc .controls input,.sc .controls select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.sc .controls input,.sc .controls select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:0;padding:6px 10px}
 .sc .controls input{min-width:340px}
 .sc .controls label{color:var(--muted);font-size:13px}
 .sc .counts{color:var(--muted);font-size:13px;margin:0 0 10px}
-.sc .more{font:inherit;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:6px 14px;cursor:pointer;margin:6px 0 18px}
-.sc .tooltip{position:fixed;z-index:10;pointer-events:none;background:var(--fg);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;max-width:none}
+.sc .more{font:inherit;color:var(--fg);background:var(--soft);border:1px solid var(--line);border-radius:0;padding:6px 14px;cursor:pointer;margin:6px 0 18px}
+.sc .tooltip{position:fixed;z-index:10;pointer-events:none;background:var(--fg);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:0;white-space:nowrap;max-width:none}
 .sc .spends li{display:grid;grid-template-columns:110px 170px 210px 210px minmax(0,1fr) 108px;gap:0 18px;align-items:baseline}
 .sc .spends{list-style:none;margin:0;padding:0;font-variant-numeric:tabular-nums}
 .sc .spends li{padding:7px 0;border-top:1px solid var(--line)}
@@ -129,3 +131,32 @@ background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystem
 .sc .watching{color:var(--muted);font-size:12px;margin:16px 0 0}
 @media (max-width:900px){.sc .spends li{display:flex;flex-wrap:wrap;gap:2px 14px}}
 @media (max-width:760px){.sc .controls input{min-width:0;flex:1}.sc dl{grid-template-columns:1fr}}
+
+/* retro cypherpunk: scanlines, a prompt, a cursor, bracketed tags */
+.sc::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:20;background:repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0,rgba(0,0,0,.14) 1px,transparent 1px,transparent 3px)}
+@media (prefers-color-scheme:light){.sc::after{opacity:.35}}
+.sc header{border-bottom:1px dashed var(--line)}
+.sc .brand{font-weight:600;letter-spacing:.02em}
+.sc .brand>a::before{content:"> ";color:var(--muted)}
+.sc .brand>a::after{content:"_";margin-left:1px;animation:sc-blink 1.06s steps(1) infinite}
+@keyframes sc-blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.sc .brand>a::after{animation:none}}
+.sc nav{column-gap:14px}
+.sc nav [aria-current]::before{content:"[";color:var(--muted)}
+.sc nav [aria-current]::after{content:"]";color:var(--muted)}
+.sc .spends li,.sc .feed li,.sc .sizes li,.sc .tbl td,.sc .tbl th{border-color:var(--line);border-top-style:dashed}
+.sc .spends .val,.sc .feed .val,.sc .stat b,.sc .output .line b{color:var(--accent);text-shadow:0 0 6px var(--accent-glow)}
+.sc .spends .tx,.sc .feed a,.sc .tbl a,.sc dd a,.sc .note a,.sc .detail li a{color:var(--fg);border-bottom-color:var(--line)}
+.sc .spends .tx:hover,.sc .feed a:hover,.sc .tbl a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+.sc .tag,.sc .status,.sc .chip{border:0;padding:0;background:none}
+.sc .tag::before,.sc .status::before,.sc .chip::before{content:"["}
+.sc .tag::after,.sc .status::after,.sc .chip::after{content:"]"}
+.sc .tag{text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.sc h1,.sc h2,.sc h3{letter-spacing:.01em}
+.sc .prose h2::before,.sc h1::before{content:"# ";color:var(--muted)}
+.sc .watching::before{content:"$ ";color:var(--muted)}
+.sc .more{text-transform:uppercase;letter-spacing:.08em;font-size:12px}
+.sc .more:hover{border-color:var(--accent);color:var(--accent)}
+.sc .seg button[aria-pressed="true"]{text-shadow:none}
+.sc .tooltip{text-shadow:none}
+.sc ::selection{background:var(--fg);color:var(--bg)}
