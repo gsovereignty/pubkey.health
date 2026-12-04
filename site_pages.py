@@ -86,7 +86,7 @@ def spends(data, rows, watch=""):
 <div class="more" id="more"></div>
 <p class="watching" id="watching" hidden></p>
 <a class="totop" id="totop" href="#" aria-label="Back to top" hidden>[ ↑ TOP ]</a>"""
-    tail = f'<script type="application/json" id="lines">{rows}</script>'
+    tail = f'<script type="application/json" id="lines">{rows}</script><script>window.sleepingLines && sleepingLines()</script>'
     if watch:
         tail += f'<script type="application/octet-stream" id="watch">{watch}</script>'
     return page("Dormant coins", "", "Spends", "", body, data, "spends.js live.js", tail, bare=True)

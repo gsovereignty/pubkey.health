@@ -286,8 +286,11 @@ the mempool is not in the list: it is in a box of its own above it,
 headed "Mempool" and hidden while there are none, and its "moved" is
 when the spend was first seen. Once it is in a block it leaves the box
 for its place in the list. `build_site.spend_list` writes the
-lines into the page last of all, after everything there is to see, and
-they are drawn three hundred at a time as the page is scrolled.
+lines into the page after everything there is to see, followed only by
+the watch list; a one-line script straight after the lines starts the
+list then, so it is drawn once its own 2.4 MB have arrived and not after
+the whole 5.6 MB page. They are drawn three hundred at a time as the page
+is scrolled.
 
 The tracker writes the site again after each event, in a thread of its
 own, at most once every thirty seconds, and once at start, by running

@@ -2,15 +2,22 @@
 
 Each line says the day the output was created ("dormant since 16 Dec 2009") and how long ago it was moved, in round relative time, and links the spending transaction on
 mempool.space. What the page carries is written into it last of all (build_site.spend_list) and drawn a few hundred lines at a time as the page is
-scrolled; what the page's own watching finds (live.js) is added as it comes. Spends still in the mempool are not in the list: they are in a box of
+scrolled, starting as soon as the lines have arrived and not when the whole page has; what the page's own watching finds (live.js) is added as it comes. Spends still in the mempool are not in the list: they are in a box of
 their own above it, hidden while there are none.
 */
 (() => {
   "use strict";
-  document.addEventListener("DOMContentLoaded", () => {
+  // drawn as soon as the lines have arrived: the page calls this straight after them, before the larger watch list that follows has come in;
+  // and, failing that, once the page is whole
+  let begun = false;
+  const begin = () => {
     const carried = document.getElementById("lines");
-    if (carried) start(JSON.parse(document.getElementById("data").textContent), JSON.parse(carried.textContent));
-  });
+    if (begun || !carried) return;
+    begun = true;
+    start(JSON.parse(document.getElementById("data").textContent), JSON.parse(carried.textContent));
+  };
+  window.sleepingLines = begin;
+  document.addEventListener("DOMContentLoaded", begin);
 
   function start(data, carried) {
     const FIRST = 300, MORE = 1000;     // lines drawn to begin with, and each time the end of them comes into view
