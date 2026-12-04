@@ -1,0 +1,370 @@
+# pubkey.health
+
+Every pay-to-pubkey Bitcoin output made in 2009–2010 and still unspent after
+block 100,410, followed until it is first spent. The site is static files,
+rebuilt as spends happen, and can be hosted anywhere.
+
+The site and its tracker stand on public Electrum servers alone — no node,
+no scan, no explorer API — and prove each new spend themselves against the
+block headers, while saying plainly that "unspent" is the servers' word.
+They took the scan's record once, in making their starting data, and read
+nothing of the node's since. The node, the scan and the tools that made the
+starting data live in the separate `sleeping-coins` repository.
+
+## Run it
+
+```sh
+python3 starting_data.py --snapshot …/utxo_set.sqlite --indexer …/indexer.sqlite --scan-db …/spends.sqlite
+                                                # once: data/starting.sqlite, from the sleeping-coins data
+python3 test_tracker.py                         # offline tests, against stand-in Electrum servers
+python3 tracker.py --smoke                      # one real recent spend through the four checks, and nothing else
+python3 build_site.py                           # the site, once, into site/
+./install_tracker_launchd.sh                    # the tracker and a local copy of the site as LaunchAgents
+```
+
+`data/` and `site/` are not in git. `data/starting.sqlite` and
+`data/tracker.sqlite` are the tracker's; `data/indexer.sqlite`, if present,
+is a copy of the indexers' answers from `sleeping-coins`, which
+`build_site.py` reads for the status of outputs the tracker has not yet
+said anything of. `electrum_lookup.py`, `electrum.py` and `btc.py` are
+shared with `sleeping-coins`; here only the parts the tracker uses are
+needed, and reading old block files (`--blocks-dir`) needs that
+repository's `mint_pre2011.py`.
+
+## What runs where
+
+| what | script | LaunchAgent | listens on | log |
+|---|---|---|---|---|
+| the tracker, on no node | `tracker.py` | `local.sleeping-coins-tracker` | nothing: it only makes connections out | `data/logs/tracker.log` |
+| the site's local copy | `python3 -m http.server` | `local.sleeping-coins-site` | http://127.0.0.1:8767, loopback only | `data/logs/site.log` |
+
+Both start at login and are restarted by launchd if they exit.
+`./install_tracker_launchd.sh` stops and starts both again. To stop one:
+
+```sh
+launchctl bootout gui/$(id -u)/local.sleeping-coins-site    # the site's local copy
+launchctl bootout gui/$(id -u)/local.sleeping-coins-tracker # the tracker; it picks up where it left off when started again
+```
+
+To start them again without the script:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sleeping-coins-site.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sleeping-coins-tracker.plist
+launchctl kickstart -k gui/$(id -u)/local.sleeping-coins-tracker   # or, to start the tracker again
+```
+
+Three pieces, each a small script, and one file they share. The site is
+static files and works on its own: its home page watches for spends in
+the browser, by subscribing to public Electrum servers. The tracker is the
+only thing that runs, and what it finds is baked into the page by the next
+build, so that nobody has to ask for it again.
+
+## The starting data
+
+`starting_data.py` is run once. It reads the snapshot
+(`data/utxo_set.sqlite`: where and when each output was made), the
+indexers' answers (`data/indexer.sqlite`: what they said of every output as
+of block 978,708, asked on 2026-12-04 at 04:42 UTC) and the old scan's
+record (`data/spends.sqlite`, read only), and writes
+`data/starting.sqlite`: a row for each of the 52,531 P2PK outputs still
+unspent after block 100,410, with its outpoint, address, value, the block
+and time it was made in, whether it is a mining reward, its script's hash
+as an Electrum server knows it, and its status. For each one the indexers
+call spent it gives the height, block time, block hash and transaction of
+the first spend.
+
+The block time is the scan's wherever its record had reached the block,
+which was so for 18,716 of the 19,537; for the other 821 it is the
+header's own, asked of the servers (223 headers): the last thing asked
+about an output already known spent. The script refuses to write a file
+in which a known spend lacks a height, a time or a transaction. As built:
+19,537 spent (990,797.29 BTC), 32,992 unspent (1,655,484.17 BTC), 2 in the
+mempool (100 BTC).
+
+The file is built once and does not change. The tracker takes it on
+record the first time it runs, and refuses to start if its record and the
+file do not hold the same number of outputs; the site reads it at every
+build. Like everything under `data/`, it is not in git. If it were lost,
+running the script again would give a file as of a later block, and a
+record made from the old one could not be used with it.
+
+## The proof
+
+`proof.py` checks a spend from the bytes alone. A spend the servers report
+in a block is recorded only if all four hold:
+
+1. the transaction has the output among its inputs;
+2. the merkle branch the server gives leads, from the transaction, to the
+   merkle root in the block's header;
+3. each header names the one before it;
+4. each header is mined to the target it carries, and carries the target
+   the rule gives it: the proof-of-work limit up to the first adjustment,
+   then the block before's, scaled every 2,016 blocks by how long the last
+   2,016 took.
+
+For 3 and 4 to hold all the way down, and not only back to some hash a
+server handed over, the headers are kept from the genesis block (`headers`
+in the tracker's record): a header is taken on record only when it passes.
+Without the second half of 4 a run of blocks mined at the easiest target,
+each meeting that target, would pass. The first time, the 978,736 headers
+from the genesis block to block 978,735 were fetched in chunks of 2,016
+and checked in 432 seconds, four lines at a time; the first real
+adjustment, at block 32,256, comes out as the chain has it.
+
+A spend known from the starting data is not proved. It is taken as the
+indexers give it, and the site says so. `python3 tracker.py
+--check-starting` holds the block times and hashes in the starting data
+against the headers on record, asking nobody: all 19,537 agree.
+
+What each proved spend rests on — the transaction, the merkle branch, the
+block's height — is kept in its row in `events`, and `proof.prove` run on
+that alone comes to the same again.
+
+## The tracker
+
+`tracker.py` is one small process, in three files: `record.py` (what is
+kept, who is asked, the chain on record), `watching.py` (the watchlist and
+what is made of what the servers say) and `tracker.py` itself (the lines
+and the loop). `Feed`, in `electrum.py`, is a line kept open that collects
+what a server pushes. It asks public Electrum servers, with no key, only
+about:
+
+- the outputs believed unspent: the 32,992 never spent and the 2 in the
+  mempool, which is 32,993 scripts between them. That is the watchlist,
+  and it only shrinks: an output leaves it when its spend is confirmed and
+  proved, and returns only if that block leaves the chain;
+- block headers.
+
+Nothing already known spent is asked about again. The tests assert it: in
+`test_change`, after the mempool and the confirmed event, no request names
+the script, or the spending transaction, of the output known spent from the
+start.
+
+**Two lines.** Two lines are held open, each to a server run by different
+people (Blockstream's and Bitaroo's at present). Each subscribes every
+watched script, twenty requests at a time and a batch a second — the best
+part of an hour for the whole list, a round trip to the server coming on
+top of each batch — and then says `server.ping`
+every 60 seconds, since a server closes a silent line after two minutes. A
+line that is lost is opened again and everything on it subscribed again.
+
+**The first time, and later starts.** The first time it runs, the history
+of every watched script is asked once, of the other servers (thirteen
+minutes over four of them), to catch any spend since the answers were
+taken. What each subscription returns — the status, a hash of the script's
+history — is kept per server (`says`). On a later start a line only
+subscribes again, and a script whose status is not the one kept is asked
+about: so a change that came while the tracker was down is found at start,
+and no history is asked for again. What a line pushes goes on record only
+once what it says is settled, and what the sweep finds to settle is on
+record until it is, so a stop in between loses nothing: the next start
+finds the one changed on subscribing again, and takes up the other. Once
+both lines have subscribed everything, what the two say of each script is
+compared.
+
+**A change.** Pushed by a line, found on subscribing again, by the first
+sweep or by the re-check, it goes the same way: the history of the script
+is asked of each open line. If the two tell different histories, it is
+asked again after 20, 40, 60, 90, 120 and 180 seconds and, still so, the
+output is flagged. Otherwise every transaction in the history that is not
+one of those that made the watched outputs is read (each asked for once,
+and kept in `txs`), and one that has the output among its inputs is:
+
+- in the mempool: event `mempool`, and the output is "in the mempool";
+- in a block: its merkle branch is asked for, the four checks are run, and
+  only then event `confirmed`: the output is spent and off the watchlist.
+  If a check fails, the output is flagged with what failed;
+- a spend the tracker had confirmed that the servers no longer list, its
+  block no longer on the chain on record: event `reverted`, and the output
+  is back on the watchlist.
+
+A spend in the mempool that leaves it without being mined is `expired`. A
+flagged output that the servers come to agree on is `settled`; until then
+it is in none of the site's figures.
+
+A block header that a line pushes is taken on record only if it names the
+tip on record and is mined to its target. Otherwise, or when the chain has
+parted from the one on record, the run behind it is fetched and checked,
+and a spend proved above where they parted is reverted and asked about
+again. Once an hour the tip is asked for, whether or not anything was
+pushed.
+
+**The re-check.** Once a day, a day after the sweep, with both lines
+watching, the history of every watched script is asked again on each
+line, a batch at a time between everything else, and what the lines say
+is compared with each other and with the record. Anything the record
+does not have goes the way of a
+change — a spend in the mempool that has been mined, with no line saying
+so, among it — and a disagreement flags the output. A script used many
+times has other transactions in its history for good; one read and found
+not to spend the output is not read again for it. Each re-check is a row
+in `rechecks`.
+
+**A good guest.** At most about a batch of twenty requests a second on a
+line, spread over several servers. A server that refuses, that asks in an
+error to be asked more slowly, or that twice hands over headers failing
+the checks is left out for six hours; one that cannot be reached three
+times in ten minutes is traded for the next on the list for an hour. A
+line held on a server that is left out is moved to another, and what it
+watched is subscribed there. A left-out is never shortened. A server's
+certificate is taken on first use and pinned by its hash; one that is
+renewed is taken again on trust, with a line in the log, because a tracker
+that stopped over it would watch nothing.
+
+**The record.** One database, `data/tracker.sqlite`:
+
+- `outputs`: a row per output, with its status, its spend, and whether it
+  is watched;
+- `events`: a row per happening, with its kind, the time, what said so
+  (`source`: push, subscribe, sweep, recheck or reorg), which servers, and
+  the proof of a confirmed one;
+- `says`: what each server last said of each watched script;
+- `rechecks`: one row per re-check; `txs`: the transactions read;
+  `cleared`: a transaction read and found not to spend an output, which
+  is not read again for it;
+- `found`: what the first sweep found to settle, until it is settled;
+- `headers`: the chain on record;
+- `meta`: which servers hold the lines, who is left out until when, the
+  certificates, when the last sweep was and when the next re-check is due.
+
+Every event is also a line in the log.
+
+## The site
+
+`build_site.py` writes static files into `site/`: the home page, a list
+of every first spend; a Charts page with the mockup's "Year panels"
+design; "Creation to spend"; an Outputs page that filters all 52,531; an
+About page; and a page for each of the 52,529 addresses — about 52,500
+files and 100 MB, not in git. Every figure is worked out at build time and
+written into the page itself: nothing is fetched when a page is opened,
+and there is no backend. The pages are `site_pages.py`; the style and the
+scripts are under `assets/` (`spends.js` draws the home page's list,
+`live.js` is the page's own watching).
+
+**The home page.** One line per first spend, the latest first: what the
+output was worth, the output, how long ago it was created, how long ago
+it was moved, and a link to the spending transaction on mempool.space.
+The times are relative and in round words — "created 17 years ago",
+"moved 2 hours ago" — said again as the page stays open. A spend still in
+the mempool is kept above the rest, marked "unconfirmed", and its "moved"
+is when the spend was first seen. `build_site.spend_list` writes the
+lines into the page last of all, after everything there is to see, and
+they are drawn three hundred at a time as the page is scrolled.
+
+The tracker writes the site again after each event, in a thread of its
+own, at most once every thirty seconds, and once at start, by running
+`build_site.py` as a subprocess: a change to the site's code takes effect
+at the next build, without restarting the tracker. An output's
+page carries nothing that changes from one event to the next, so it is
+written again only when one of the address's outputs has changed, or the
+day its age is reckoned to: a spend costs a handful of files and a second
+or two, where writing every page again took over a minute. A file whose
+content has not changed is left alone; one that has is written whole at
+once, to the side and then renamed, so that a page is never served half
+written. `python3 build_site.py` writes it by hand, and `--no-tracker`
+from the starting data alone, before the tracker has run.
+
+`local.sleeping-coins-site` serves a copy at http://127.0.0.1:8767, on the
+loopback only, for review; the files can be hosted anywhere.
+
+**The page's own watching.** The home page is whole in itself. Last of all
+in it, after everything there is to see, comes every output not known
+spent, packed to 74 bytes each (`build_site.watchlist`, about 3 MB in
+all): its script's hash, the transaction and output that made it, and the
+status the servers last gave the script — from the tracker's record where
+it has heard the script, and otherwise worked out from the history the
+starting data was built on (`--indexer`, `data/indexer.sqlite`; the status
+is the SHA-256 of "transaction:height:" for each entry of the history, as
+ElectrumX forms it, and every server gives the same). `assets/live.js`
+subscribes them in the browser, on two public servers that a browser can
+speak to over a secure WebSocket, a batch of twenty requests a second on a
+line, the largest first: the whole list in about half an hour. A status
+other than the one the page carries — on subscribing, or pushed afterwards
+— is a spend to look into. The history and the transaction are read from
+the server, the transaction is checked to have the output among its
+inputs, and the spend goes into the list, in the mempool first. An output
+the page carries as in the mempool is looked into whatever the servers
+say (flag 2 in what the page carries): by the time it is opened it may be
+in a block, replaced, or gone, and the line is moved down the list with
+its block's time, drawn for the transaction that replaced it, or taken
+away. A muted line under the list says how far the watching has got.
+
+Of the public servers, only five addresses took a browser this day:
+`blackie.c3-soft.com:57004` and `btc.electroncash.dk:60004` hold the
+lines, with `e.keff.org`, `fulcrum.grey.pw` and `e2.keff.org` standing by.
+They are `SERVERS` in `build_site.py`, written into the home page for
+`live.js` to read and named on the About page, which tells visitors that
+the connection is made by their own browser.
+The rest have no WebSocket port, or a certificate a browser will not
+take. Each open page holds two lines and subscribes everything on both;
+a server that refuses, asks to be asked more slowly, or keeps failing is
+left out for hours by that browser. Nothing seen here is written
+anywhere, and it is the servers' word, not proved: the rest of the site
+is as it was written. `?live=off` turns the watching off, and
+`?watch=200` watches only the first 200 outputs.
+
+How the figures are reckoned, as the mockup reckoned them: a year by the
+UTC time of the spend's block, which is the block's own timestamp; a year
+is 365.25 days; ages are reckoned to one instant, no earlier than the
+latest event and the day of the build. A spend in the mempool counts as
+never spent in the creation-to-spend grid and among the ages, and as "in
+the mempool" in the totals. Where the mockup's largest three tie, they are
+ordered by transaction id. The totals are shown to two decimals, where the
+mockup rounded them.
+
+## Showing it working, without waiting for a spend
+
+```sh
+python3 test_tracker.py        # offline, against stand-in servers
+python3 tracker.py --smoke     # the latest known spend through the four checks, against real servers, and nothing else
+python3 tracker.py --check-starting
+python3 tracker.py --recheck   # the re-check at once, then stop
+python3 tracker.py --once      # start up, do what is due, write the site, stop
+```
+
+`--smoke` asks the servers for one transaction and its merkle branch, and
+where the tip is. The others open the tracker's record, so they are not to
+be run beside the agent: stop it first, or point `--db` at a copy.
+
+The page's own watching has no stand-in: open http://127.0.0.1:8767/ and
+read the line under the list (or `index.html?watch=200`, which is
+subscribed in ten seconds or so).
+
+`fake_electrum.py` stands in for the servers: two or three on the loopback,
+sharing a small chain mined on the spot with real merkle roots and proof of
+work, so that the four checks are exercised for real. The tests, each one
+"ok" in the output:
+
+- the proof; a header that does not name the one before it, and one short
+  of its target, are each refused, and a spend said to be in such a block
+  is flagged and not published until the block is as mined;
+- a change pushed by a server becomes a verified event, in the mempool
+  first and then in a block, with what it rests on kept;
+- a merkle branch that does not lead to the block's root is refused: the
+  output is flagged, not recorded spent, and settled by the re-check once
+  the branches are sound;
+- a reorganisation reverts a confirmed event, puts the output back on the
+  watchlist on both lines, and it is confirmed again when mined once more;
+- a change that came while the tracker was down is found at the next
+  start, and only that script is asked about; so is a change a line
+  pushed but the tracker did not settle before it stopped, and what the
+  first sweep found when a stop cut it short;
+- a line on which nothing is pushed is not taken for lost (over TLS); a
+  line that is dropped is opened again with its subscriptions restored,
+  and a server that cannot be opened is traded for the next;
+- a server that asks to be left alone is left out, its line is held by
+  another, and nothing more is asked of it;
+- two servers telling different histories: the output is flagged and
+  nothing is published as spent, until they tell the same;
+- a mempool spend that drops out is expired, one replaced without a push
+  is found by the re-check, and so is one mined with no line saying so;
+  the re-check finds a change no line pushed, and asked for by `--recheck`
+  it is done and the tracker stops;
+- the site is written by the tracker after an event, in a thread of its
+  own, and only the pages that changed; the home page carries what it
+  watches, with a status for every output not known spent.
+
+## Caveats
+
+- A spend proves the keys moved, not who moved them.

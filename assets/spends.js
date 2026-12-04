@@ -1,0 +1,87 @@
+/* The home page: every first spend, one to a line, the latest first.
+
+Each line says how long ago the output was created and how long ago it was moved, in round relative time, and links the spending transaction on
+mempool.space. What the page carries is written into it last of all (build_site.spend_list) and drawn a few hundred lines at a time as the page is
+scrolled; what the page's own watching finds (live.js) is added at the top as it comes.
+*/
+(() => {
+  "use strict";
+  document.addEventListener("DOMContentLoaded", () => {
+    const carried = document.getElementById("lines");
+    if (carried) start(JSON.parse(document.getElementById("data").textContent), JSON.parse(carried.textContent));
+  });
+
+  function start(data, carried) {
+    const FIRST = 300, MORE = 1000;     // lines drawn to begin with, and each time the end of them comes into view
+    const MINUTE = 60, HOUR = 3600, DAY = 86400, MONTH = 365.25 * DAY / 12, YEAR = 365.25 * DAY;
+    const list = document.getElementById("spends"), end = document.getElementById("more");
+    const rows = new Map();              // output → { made, moved, sats, key, tx, mempool }
+    let order = [], drawn = 0, target = FIRST;
+
+    for (const [made, moved, sats, key, tx, mempool] of carried) rows.set(key, { made, moved, sats, key, tx, mempool: mempool === 1 });
+
+    function ago(seconds) {             // "just now", "5 minutes ago", "3 hours ago", "2 days ago", "7 months ago", "17 years ago"
+      const s = Math.max(0, seconds);
+      if (s < 45) return "just now";
+      for (const [size, name] of [[YEAR, "year"], [MONTH, "month"], [DAY, "day"], [HOUR, "hour"], [MINUTE, "minute"]]) {
+        if (s >= size * 0.85) { const n = Math.round(s / size); return `${n} ${name}${n === 1 ? "" : "s"} ago`; }
+      }
+      return `${Math.round(s)} seconds ago`;
+    }
+    const when = (word, at) => (at ? `<span class="t" data-at="${at}" data-word="${word}">${word} ${ago(Date.now() / 1000 - at)}</span>`
+                                   : '<span class="t">—</span>');
+    const line = (row) => {
+      const btc = row.sats == null ? "" : `${(row.sats / 1e8).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BTC`;
+      return `<li${row.mempool ? ' class="mempool"' : ""}><b class="val">${btc}</b><span class="out mono">${row.key}</span>`
+        + when("created", row.made) + when("moved", row.moved)
+        + `<a class="tx" href="${data.explorer}${row.tx}" target="_blank" rel="noopener">${row.tx.slice(0, 12)}…</a>`
+        + (row.mempool ? '<i class="tag">unconfirmed</i>' : "<i></i>") + "</li>";
+    };
+
+    function render() {                 // the mempool first, then the latest moved first: drawn again as far as it was drawn
+      order = [...rows.values()].sort((x, y) => (y.mempool ? 1 : 0) - (x.mempool ? 1 : 0) || y.moved - x.moved);
+      list.innerHTML = "";
+      for (drawn = 0; drawn < Math.min(target, order.length); drawn++) list.insertAdjacentHTML("beforeend", line(order[drawn]));
+      end.hidden = drawn >= order.length;
+    }
+    new IntersectionObserver(() => {    // the end of the lines comes into view: the next thousand
+      if (drawn >= order.length) return;
+      target = drawn + MORE;
+      for (; drawn < Math.min(target, order.length); drawn++) list.insertAdjacentHTML("beforeend", line(order[drawn]));
+      end.hidden = drawn >= order.length;
+    }).observe(end);
+    setInterval(() => {                 // the lines say how long ago: said again as time passes
+      const now = Date.now() / 1000;
+      for (const cell of list.querySelectorAll("[data-at]")) cell.textContent = `${cell.dataset.word} ${ago(now - cell.dataset.at)}`;
+    }, 60000);
+
+    // what the page's own watching finds, and how far it has got
+    window.sleepingSpends = {
+      add(items) {
+        let changed = false;
+        for (const item of items) {
+          const have = rows.get(item.key);
+          if (have) {                    // the page carries it as in the mempool: the same spend again is nothing new, in a block it is moved
+            if (have.mempool && (item.mempool ? item.tx !== have.tx : true)) {
+              Object.assign(have, item, { made: item.made || have.made, sats: item.sats ?? have.sats, mempool: item.mempool });
+              changed = true;
+            }
+            continue;
+          }
+          rows.set(item.key, Object.assign({}, item));
+          changed = true;
+        }
+        if (changed) render();
+      },
+      gone(key) {                       // the page carried it as in the mempool, and the servers no longer show a spend of it
+        if (rows.delete(key)) render();
+      },
+      state(text) {
+        const place = document.getElementById("watching");
+        place.textContent = text;
+        place.hidden = !text;
+      }
+    };
+    render();
+  }
+})();

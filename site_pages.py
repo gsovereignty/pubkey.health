@@ -1,0 +1,210 @@
+"""The pages of the site, written out as static HTML.
+
+Everything a page shows is handed to it here and written into it: nothing
+is fetched when it is opened, and nothing needs a backend. The home page
+is the list of first spends, one to a line; the mockup's "Year panels" and
+"Creation to spend" designs are pages of their own beside it; the figures
+are worked out in build_site.py.
+"""
+import html
+import json
+import time
+
+EXPLORER = "https://mempool.space/tx/"
+YEAR = 31_557_600                       # as the mockup reckons a year: 365.25 days
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+SHELL = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="{base}assets/site.css">{extra_head}</head>
+<body><div class="sc">{header}<div class="wrap">{body}</div></div>
+<script src="{base}assets/site.js"></script>{scripts}{tail}</body></html>
+"""
+
+
+def day(seconds):
+    """3 Jan 2009"""
+    d = time.gmtime(seconds)
+    return f"{d.tm_mday} {MONTHS[d.tm_mon - 1]} {d.tm_year}"
+
+
+def moment(seconds):
+    """3 Jan 2009, 18:15 UTC"""
+    d = time.gmtime(seconds)
+    return f"{d.tm_mday} {MONTHS[d.tm_mon - 1]} {d.tm_year}, {d.tm_hour:02d}:{d.tm_min:02d} UTC"
+
+
+def years_between(earlier, later):
+    return (later - earlier) / YEAR
+
+
+def page(title, base, current, chip, body, data=None, script=None, tail=""):
+    """One page around its `body`: the header and navigation every page has, and its figures written into the page itself.
+
+    `base` is the path back to the site's root: nothing for the pages at it, `../` for an output's.
+    `tail` is what comes last of all, after the page can be seen: large, and not needed to draw it.
+    """
+    nav = "".join(f'<a{" aria-current=\"page\"" if name == current else ""} href="{base}{target}">{name}</a>'
+                  for name, target in (("Spends", "index.html"), ("Charts", "years.html"), ("Creation to spend", "flow.html"),
+                                       ("Outputs", "outputs.html"), ("About", "about.html")))
+    header = (f'<header><div class="brand"><a href="{base}index.html">Sleeping coins</a>'
+              '<small>every pay-to-pubkey output of 2009–2010 still unspent after block 100,410</small></div>'
+              f'<nav>{nav}</nav>' + (f'<span class="chip">{html.escape(chip)}</span>' if chip else "") + '</header>')
+    embed = "" if data is None else '<script type="application/json" id="data">' + json.dumps(data, separators=(",", ":")) + "</script>"
+    scripts = "".join(f'<script src="{base}assets/{name}"></script>' for name in script.split()) if script else ""
+    return SHELL.format(title=html.escape(title), base=base, extra_head=embed, header=header, body=body, scripts=scripts, tail=tail)
+
+
+def spends(data, rows, watch=""):
+    """The home page: every first spend, one to a line, the latest first.
+
+    `rows` is build_site.spend_list, as JSON, written last of all with what
+    the page watches on its own (build_site.watchlist): spends.js draws the
+    lines, and live.js adds at the top what it finds.
+    """
+    body = """<ul class="spends" id="spends"></ul>
+<div class="more" id="more"></div>
+<p class="watching" id="watching" hidden></p>"""
+    tail = f'<script type="application/json" id="lines">{rows}</script>'
+    if watch:
+        tail += f'<script type="application/octet-stream" id="watch">{watch}</script>'
+    return page("Sleeping coins", "", "Spends", "", body, data, "spends.js live.js", tail)
+
+
+def years(data):
+    """The charts of the mockup's "Year panels" design."""
+    body = """<div class="stats" id="stats"></div>
+<section>
+  <h2><span>First spends by year<small>each year on its own scale</small></span>
+    <div class="seg" role="group" aria-label="Measure"><button type="button" data-mode="n" aria-pressed="true">Outputs</button><button type="button" data-mode="btc" aria-pressed="false">BTC</button></div>
+  </h2>
+  <div class="years" id="years"></div>
+</section>
+<section>
+  <h2><span>How long they slept<small>years from creation to first spend; for the never spent, age on {asof}</small></span></h2>
+  <div class="chart" id="sleep"></div>
+  <p class="legend"><i class="sw spent"></i>spent after N years<i class="sw never"></i>never spent, N years old</p>
+</section>
+<div class="cols">
+  <section>
+    <h2><span>Latest first spends<small>{pending} in the mempool</small></span></h2>
+    <ul class="feed" id="latest"></ul>
+  </section>
+  <section>
+    <h2><span>Largest never spent<small>of {never}</small></span></h2>
+    <ul class="feed" id="never"></ul>
+  </section>
+</div>
+<p class="note warn" id="flagged" hidden></p>
+<footer>{footer}</footer>""".format(asof=day(data["asof"]["at"]), pending=data["totals"]["pending"], never=f"{data['totals']['unspent']:,}", footer=data["footer"])
+    return page("Charts · Sleeping coins", "", "Charts", data["chip"], body, data, "home.js")
+
+
+def flow(data):
+    body = """<div class="stats" id="stats"></div>
+<section>
+  <h2><span>When they were made, when they first moved<small>a circle for each month of creation and year of first spend; size is outputs</small></span></h2>
+  <div class="chart" id="grid"></div>
+</section>
+<section class="detail" id="detail" aria-live="polite"></section>
+<section>
+  <h2><span>Latest first spends<small>{pending} in the mempool</small></span></h2>
+  <ul class="feed" id="latest"></ul>
+</section>
+<footer>{footer}</footer>""".format(pending=data["totals"]["pending"], footer=data["footer"])
+    return page("Creation to spend · Sleeping coins", "", "Creation to spend", data["chip"], body, data, "flow.js")
+
+
+def outputs(data):
+    body = """<h1>Outputs</h1>
+<p class="counts" id="counts"></p>
+<div class="controls">
+  <input id="go" type="search" placeholder="An address, or how it begins" aria-label="Find an address" autocomplete="off" spellcheck="false">
+  <label>Made in <select id="made"><option value="all">2009 or 2010</option><option value="2009">2009</option><option value="2010">2010</option></select></label>
+  <label>State <select id="state"><option value="all">any</option><option value="spent">spent</option><option value="unspent">never spent</option><option value="mempool">in the mempool</option><option value="flagged">flagged</option></select></label>
+</div>
+<div class="twrap"><table class="tbl"><thead><tr><th>Address</th><th class="r">BTC</th><th>Made in</th><th>First spent in</th></tr></thead><tbody id="rows"></tbody></table></div>
+<button class="more" id="more" type="button" hidden>More</button>
+<footer>{footer}</footer>""".format(footer=data["footer"])
+    return page("Outputs · Sleeping coins", "", "Outputs", data["chip"], body, data, "outputs.js")
+
+
+def about(data):
+    tracker = data["tracker"]
+    if not tracker["chain_tip"]:
+        since = "The tracker is not running: nothing has been watched since."
+    elif tracker["events"]:
+        since = (f"Since then the tracker has recorded {tracker['events']:,} events, {tracker['confirmed']:,} of them confirmed first spends, "
+                 f"and has checked the block headers from the genesis block to block {tracker['chain_tip']:,}.")
+    else:
+        since = (f"No spend has been recorded since. The tracker has checked the block headers from the genesis block to block "
+                 f"{tracker['chain_tip']:,} and is watching.")
+    names = [url[6:] for url in data["servers"]]          # host:port of who the open page may talk to
+    first, rest = " and ".join(names[:2]), ", ".join(names[2:])
+    body = f"""<h1>About</h1>
+<div class="prose">
+<p>Every pay-to-pubkey output made in a block up to 100,409 — the last block stamped 2010 — and still unspent after block 100,410, followed until it is first spent. There are {data['totals']['outputs']:,} of them, {data['totals']['btc']:,} BTC. {data['totals']['rewards']:,} are mining rewards.</p>
+
+<h2>Where the figures come from</h2>
+<p>The starting point is what public Electrum indexers said of every output as of block {data['asof']['block']:,} ({day(data['asof']['at'])}): {data['totals']['spent_at_start']:,} spent, {data['totals']['never_at_start']:,} never spent and {data['totals']['pending_at_start']} in the mempool. That was asked once, written into one file, and none of the outputs already known spent has been asked about since.</p>
+<p>{since}</p>
+
+<h2>What is proved, and what is whose word</h2>
+<ul>
+<li><b>A spend the tracker records is proved.</b> Before it is written into the site, this site's own code confirms four things: the transaction has the output among its inputs; the merkle branch places the transaction in its block; each block header names the one before it; and each header meets its own difficulty target, carrying the target the rule gives it. The headers are checked from the genesis block up, so this holds all the way down and not only back to some hash a server handed over. What each confirmed spend rests on — the transaction, the branch, the header — is kept with its record.</li>
+<li><b>A spend known from the starting point is taken as the indexers gave it.</b> It is not proved here; where a full node had seen it, that is noted in the starting data.</li>
+<li><b>"Never spent" is the indexers' word.</b> Without a full node there is no proof of it: the tracker watches two servers run by different people, and an output they disagree on is flagged rather than written in as settled, but no proof of "unspent" exists here.</li>
+<li><b>A spend the open page has just found is one server's word.</b> It is checked to have the output among its inputs and shown at once; the tracker's checks and the next build come after.</li>
+<li><b>A spend in the mempool</b> is one server's word until it is in a block, and may be replaced or drop out.</li>
+</ul>
+
+<h2>How it is watched</h2>
+<p><b>By the page you are reading, in your browser.</b> The list of spends is one static file with every output not known spent written into it. While it is open, it subscribes to all of them on two public Electrum servers over an encrypted connection, about twenty requests a second at most on each, and when a server says an output's script has changed it reads the transaction and checks that it spends the output. <b>The connection is made by your browser, from your address: the people who run those servers can see that this page was opened from it.</b> At present they are {first}, with {rest} standing by; a server that refuses, or asks to be asked more slowly, is left alone by that browser for hours. Nothing else is loaded from anywhere and nothing is sent anywhere else: the page sets no cookie, and keeps only in your browser's own storage which servers are to be left alone. What it finds is not written anywhere: it is asked for anew each time the page is opened, until the tracker has written it into the page. To open the page with none of this, add <code>?live=off</code> to its address.</p>
+<p><b>By a small tracker, so that the same spend is not asked for by every visitor.</b> It keeps two lines open to public Electrum servers run by different people and subscribes every output believed unspent. When a server reports a change, the tracker reads the transaction and the block and checks them itself; it records a spend in the mempool first and then in a block, reverts it if it leaves the chain, and marks it expired if it leaves the mempool without being mined. Once a day it asks every watched output's history again from both servers and compares them. What it finds is written into the page by the next build. It is a good guest: at most about one batch of requests a second on a line, and a server that refuses or asks to be asked more slowly is left alone for hours.</p>
+
+<h2>Caveats</h2>
+<ul>
+<li>"2009–2010" is about when an output was made, not how long it slept: an output made in December 2010 and spent in March 2011 counts too.</li>
+<li>A spend proves the keys moved, not who moved them.</li>
+<li>A year is reckoned as 365.25 days; dates are UTC, by each block's own timestamp.</li>
+</ul>
+
+<h2>Running it</h2>
+<p>The site is static files, rebuilt as spends happen; it can be hosted anywhere. The code, the starting data and the tracker are described in the repository's README, with what runs where and how to stop it.</p>
+</div>
+<footer>{data['footer']}</footer>"""
+    return page("About · Sleeping coins", "", "About", data["chip"], body)
+
+
+def output_page(address, rows, as_of, chip, footer):
+    """The page of one address, which holds one output or two."""
+    sections = []
+    for r in sorted(rows, key=lambda r: r["vout"]):
+        made = (f'<dt>Made</dt><dd>in block {r["created_height"]:,} on {moment(r["created_time"])}, as output {r["vout"]} of '
+                f'<a href="{EXPLORER}{r["txid"]}">{r["txid"]}</a>{" — a mining reward" if r["coinbase"] else ""}</dd>')
+        if r["status"] == "spent":
+            badge = '<span class="status spent">spent</span>'
+            how = {"event": "proved by this site's own code against the block headers",
+                   "header": "as the indexers tell it; the block's time is its header's",
+                   "scan": "as the indexers tell it; a full node had seen the block"}.get(r["time_from"], "as the indexers tell it")
+            spent = (f'<dt>First spent</dt><dd>in block {r["spend_height"]:,} on {moment(r["spend_time"])} by '
+                     f'<a href="{EXPLORER}{r["spend_txid"]}">{r["spend_txid"]}</a>, after {years_between(r["created_time"], r["spend_time"]):.1f} years '
+                     f'— {how}</dd>')
+        elif r["status"] == "unspent":
+            badge = '<span class="status never">never spent</span>'
+            spent = (f'<dt>First spent</dt><dd>never: {years_between(r["created_time"], as_of):.1f} years old on {day(as_of)}. '
+                     'That is the indexers\' word — without a full node there is no proof of it — and it is watched for a change.</dd>')
+        elif r["status"] == "mempool":
+            badge = '<span class="status mempool">in the mempool</span>'
+            spent = (f'<dt>First spent</dt><dd>not yet in a block: a spend by <a href="{EXPLORER}{r["spend_txid"]}">{r["spend_txid"]}</a> '
+                     'is in the mempool. It may be mined, replaced or drop out.</dd>')
+        else:
+            badge = '<span class="status flagged">flagged</span>'
+            spent = (f'<dt>First spent</dt><dd>unsettled: {html.escape(r.get("note") or "the servers disagree, or what they say does not hold")}. '
+                     'Nothing is published as settled for this output until they agree.</dd>')
+        sections.append(f'<section class="output"><div class="line"><b>{r["value"] / 1e8:,.2f} BTC</b>{badge}</div><dl>{made}{spent}</dl></section>')
+    body = (f'<p class="crumb"><a href="../index.html">Spends</a> › <a href="../outputs.html">Outputs</a></p>'
+            f'<h1><span class="mono">{address}</span></h1>' + "".join(sections)
+            + '<p class="note">Transactions open on mempool.space. Block times are their headers\' own, in UTC.</p>'
+            f'<footer>{footer}</footer>')
+    return page(f"{address} · Sleeping coins", "../", "Outputs", chip, body)

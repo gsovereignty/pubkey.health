@@ -1,0 +1,366 @@
+/* The page's own watching.
+
+The page is static and whole in itself. Last of all in it comes every output not known spent, each with its script's hash, the transaction and output that
+made it, and the status the servers last gave the script (build_site.watchlist). This subscribes them on public Electrum servers that a browser can speak
+to, two lines at a time to servers run by different people, and a status other than the one the page carries — on subscribing, or pushed afterwards — is
+a spend to look into: the history and the transaction are read, and the spend goes to the list on the page (spends.js), in the mempool first. An
+output the page carries as in the mempool is looked into whatever the servers say: it may be in a block, replaced, or gone by now.
+
+Nothing seen here is written anywhere. What the tracker finds is baked into the page by the next build, so that nobody asks for it again; until then, and
+without any tracker at all, this page finds it on its own. It asks about nothing else, a batch of twenty requests a second on a line at most, and a server
+that refuses, or keeps failing, is left out.
+
+    ?live=off     no watching
+    ?watch=N      only the first N outputs of the list (to try it)
+*/
+(() => {
+  "use strict";
+  document.addEventListener("DOMContentLoaded", () => {
+    const query = new URLSearchParams(location.search);
+    if (query.get("live") === "off") return;
+    const data = JSON.parse(document.getElementById("data").textContent);
+    const packed = document.getElementById("watch");
+    if (data.watch && packed) start(data, packed.textContent.trim(), Number(query.get("watch")) || Infinity);
+  });
+
+  function start(data, blob, limit) {
+    const RECORD = 74;                  // bytes per output: script hash 32, transaction 32, output 1, a flag 1, status 8
+    const BATCH = 20, PAUSE = 1000;     // a batch of twenty requests, one a second, on a line: sent at that pace whatever the answer's delay
+    const LOOK = 4;                     // history entries looked into, the newest first
+    const ANSWER = 30 * 1000, DOWN = 30 * 1000, PING = 60 * 1000, LEFT_OUT = 6;
+    const REFUSES = /retry after|rate limit|too many|slow down|exceeds/i;
+    const CANDIDATES = data.servers;     // who may be asked, best first (build_site.SERVERS, written into the page): the first two standing hold the lines
+    const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+    const hex = (bytes) => Array.from(bytes, (b) => HEX[b]).join("");
+    const nf = (n) => n.toLocaleString("en-US");
+
+    // what the page carries: { script hash → [output, …] }, in the order to be watched
+    const bytes = Uint8Array.from(atob(blob), (c) => c.charCodeAt(0));
+    const byHash = new Map();
+    for (let at = 0; at + RECORD <= bytes.length && byHash.size < limit; at += RECORD) {
+      const hash = hex(bytes.subarray(at, at + 32));
+      const entry = { hash, txid: hex(bytes.subarray(at + 32, at + 64)), vout: bytes[at + 64], known: bytes[at + 65] >= 1,
+                      carried: bytes[at + 65] === 2,       // the page shows it as in the mempool: looked into whatever the servers say, once
+                      status: hex(bytes.subarray(at + 66, at + RECORD)), lines: new Set(), due: 0 };
+      if (!byHash.has(hash)) byHash.set(hash, []);
+      byHash.get(hash).push(entry);
+    }
+    const hashes = [...byHash.keys()];
+
+    // who is left out, and until when
+    const KEY = "sleeping-coins.left-out";
+    let left = {}, note = "", running = true, busy = null;
+    try { left = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { left = {}; }
+    const isOut = (url) => (left[url] || 0) > Date.now();
+    const leftOut = (url, why, hours = LEFT_OUT) => {
+      left[url] = Date.now() + hours * 3600 * 1000;
+      try { localStorage.setItem(KEY, JSON.stringify(left)); } catch { /* a browser that keeps nothing: this page only */ }
+      note = `${url.slice(6)} is left out: ${why}`;
+    };
+
+    class Line {                         // one line to a server: a version said once, then what is asked and what is pushed
+      constructor(url) {
+        this.url = url;
+        this.name = url.slice(6);
+        this.socket = null;                   // the WebSocket
+        this.state = "new";                   // new | opening | up | down | out
+        this.said = new Map();                // what this line last said of each script
+        this.waiting = new Map();             // what is waited for, by id
+        this.batch = BATCH;
+        this.sent = 0;                        // how many scripts of the list have been sent on this line
+        this.at = 0;                          // and how many answered
+        this.flights = [];                    // the batches of subscriptions out on it: { at, left }
+        this.nextAt = this.pingAt = this.retryAt = 0;
+        this.next = 0;
+        this.failing = [0, 0];           // lines that came to nothing: [how many, the first when]
+      }
+
+      open() {
+        if (this.socket || isOut(this.url)) return;
+        this.state = "opening";                // from the beginning again: a new line is told nothing
+        this.said = new Map();
+        this.sent = this.at = 0;
+        this.flights = [];
+        let socket;
+        try { socket = new WebSocket(this.url); } catch { return this.fail("it cannot be opened"); }
+        this.socket = socket;
+        const giveUp = setTimeout(() => this.fail("no line within 20 s"), 20000);
+        socket.onopen = () => this.call("server.version", ["sleeping-coins-site/1.0", "1.4"]).then((answer) => {   // said once a line: a second is refused
+          clearTimeout(giveUp);
+          this.state = "up";
+          this.nextAt = this.pingAt = 0;
+        }, (error) => { clearTimeout(giveUp); this.fail(String(error)); });
+        socket.onmessage = (event) => this.take(event.data);
+        socket.onclose = () => this.lost();
+      }
+
+      call(method, params, wait = ANSWER) {
+        return new Promise((resolve, reject) => {
+          const id = this.next++;
+          const timer = setTimeout(() => { this.waiting.delete(id); reject("no answer"); this.fail(`no answer within ${Math.round(wait / 1000)} s`); }, wait);
+          this.waiting.set(id, { resolve: (value) => { clearTimeout(timer); resolve(value); }, reject: (error) => { clearTimeout(timer); reject(error); } });
+          this.socket.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+        });
+      }
+
+      subscribe(batch) {                 // `batch` scripts at once; what each says of them goes to heard()
+        const flight = { at: Date.now(), left: batch.length, ids: new Set(), size: batch.length };
+        this.flights.push(flight);
+        this.socket.send(JSON.stringify(batch.map((hash) => {
+          const id = this.next++;
+          flight.ids.add(id);
+          this.waiting.set(id, { hash, flight });
+          return { jsonrpc: "2.0", id, method: "blockchain.scripthash.subscribe", params: [hash] };
+        })));
+      }
+
+      take(text) {
+        let replies;
+        try { replies = JSON.parse(text); } catch { return; }
+        for (const reply of Array.isArray(replies) ? replies : [replies]) {
+          if (!reply || typeof reply !== "object") continue;
+          if (reply.method) {                                      // a notification: a script changed, a new block
+            if (reply.method === "blockchain.scripthash.subscribe") this.heard(reply.params[0], reply.params[1], true);
+            continue;
+          }
+          const waiting = this.waiting.get(reply.id);
+          if (!waiting) continue;
+          this.waiting.delete(reply.id);
+          if (reply.error) {
+            const message = String(reply.error.message || "refused");
+            if (REFUSES.test(message) && !(waiting.hash && /batch/i.test(message))) this.refused(message);   // too large a batch is no refusal of ours
+            if (waiting.hash) this.missed(message); else waiting.reject(message);
+          } else if (waiting.hash) this.heard(waiting.hash, reply.result, false);
+          else waiting.resolve(reply.result);
+          if (waiting.hash) this.answered(waiting.flight);
+        }
+      }
+
+      answered(flight) {                // one of a batch's answers in: the batch done, its scripts count as subscribed
+        if (!this.flights.includes(flight) || --flight.left > 0) return;
+        this.flights.splice(this.flights.indexOf(flight), 1);
+        this.at += flight.size;
+      }
+
+      heard(hash, status, pushed) {
+        const scripts = byHash.get(hash);
+        if (!scripts || typeof status !== "string") return;
+        const was = this.said.get(hash);
+        if (was === status) return;
+        this.said.set(hash, status);
+        for (const entry of scripts) {                             // on subscribing: not what the page carries, or one carried as in the mempool; after: not what this line said
+          if (pushed ? was !== undefined : entry.known && (entry.carried || status.slice(0, 16) !== entry.status)) change(entry, this);
+        }
+      }
+
+      missed(message) {                  // a whole batch refused for its size: a smaller one, and the same scripts again
+        if (!/batch/i.test(message)) return;
+        for (const [id, waiting] of [...this.waiting]) if (waiting.hash) this.waiting.delete(id);
+        this.flights = [];
+        this.sent = this.at;
+        this.batch = Math.max(1, Math.floor(this.batch / 2));
+        this.nextAt = Date.now() + PAUSE;
+      }
+
+      refused(message) {
+        leftOut(this.url, `it asked to be left alone (${message.slice(0, 80)})`);
+        this.close();
+        this.state = "out";
+        this.flights = [];
+      }
+
+      fail(why) {
+        this.close();
+        this.lost(why);
+      }
+
+      lost(why = "its line was lost") {
+        if (this.state === "down" || this.state === "out") return;
+        this.close();
+        this.state = "down";
+        this.flights = [];
+        for (const waiting of this.waiting.values()) if (waiting.reject) waiting.reject(why);
+        this.waiting.clear();
+        if (!running) return;
+        const [count, first] = this.failing, now = Date.now();
+        this.failing = now - first < 600000 ? [count + 1, first] : [1, now];
+        this.retryAt = now + DOWN;
+        if (this.failing[0] >= 3) {       // thrice in ten minutes: left out for an hour, and another server taken
+          leftOut(this.url, `not reached three times in ten minutes (${why})`, 1);
+          this.state = "out";
+          this.failing = [0, 0];
+        }
+      }
+
+      close() {
+        const socket = this.socket;
+        this.socket = null;
+        if (socket) { socket.onopen = socket.onmessage = socket.onclose = null; try { socket.close(); } catch { /* gone already */ } }
+      }
+    }
+
+    // two lines, to servers run by different people; one left out is traded for the next
+    const lines = CANDIDATES.slice(0, 2).map((url) => new Line(url));
+    const stand = () => lines.forEach((line, at) => {
+      if (line.state !== "out") return;
+      const next = CANDIDATES.find((url) => !isOut(url) && !lines.some((other) => other.url === url));
+      if (!next) return;
+      lines[at] = new Line(next);
+      lines[at].open();
+    });
+
+    // a change is looked into, one at a time: the history of the script, then the newest transactions in it
+    const queue = [];
+    const found = new Map();             // transaction:output → { entry, spends: Map(transaction → { tx, height, lines, at, time }) }
+    const SETTLE = 1500;                 // both lines tell of a change within a moment of each other: it is looked into once, after that
+    const change = (entry, line) => {
+      entry.lines.add(line);
+      entry.due = Date.now() + SETTLE;
+      if (!queue.includes(entry)) queue.push(entry);                 // and again whenever its status changes after: a spend in the mempool, mined
+    };
+    const look = async (entry) => {
+      const line = [...entry.lines].reverse().find((l) => l.state === "up") || lines.find((l) => l.state === "up");
+      if (!line) { entry.due = Date.now() + DOWN; queue.push(entry); return; }   // no line to ask now: again when one is back
+      try {
+        const history = await line.call("blockchain.scripthash.get_history", [entry.hash]);
+        if (!Array.isArray(history)) return;
+        const order = (item) => (item.height > 0 ? 1e9 - item.height : 1e12);         // the mempool first, then the newest block
+        for (const item of history.slice().sort((x, y) => order(y) - order(x)).slice(0, LOOK)) {
+          if (item.tx_hash === entry.txid) continue;                                   // the one that made the output
+          const raw = await line.call("blockchain.transaction.get", [item.tx_hash]);
+          if (typeof raw !== "string" || !spends(raw, entry.txid, entry.vout)) continue;
+          return describe(addSpend(entry, item, line), history, line);
+        }
+        if (entry.carried && show) show.gone(`${entry.txid.slice(0, 12)}:${entry.vout}`);   // carried as in the mempool, and nothing spends it now: not a spend
+        entry.carried = false;
+      } catch { entry.due = Date.now() + DOWN; queue.push(entry); }   // could not be looked into now: again in half a minute
+    };
+    const addSpend = (entry, item, line) => {
+      const key = `${entry.txid}:${entry.vout}`;
+      if (!found.has(key)) found.set(key, { entry, spends: new Map(), value: null, created: 0 });
+      const record = found.get(key);
+      if (!record.spends.has(item.tx_hash)) record.spends.set(item.tx_hash, { tx: item.tx_hash, lines: new Set(), at: Date.now(), time: 0 });
+      const spend = record.spends.get(item.tx_hash);
+      spend.height = item.height;
+      for (const other of entry.lines) spend.lines.add(other.name);   // every line that told of it
+      return record;
+    };
+    const describe = async (record, history, line) => {         // what it was worth, when it was made, and when the block came
+      try {
+        if (record.value == null) {
+          const made = await line.call("blockchain.transaction.get", [record.entry.txid]);
+          record.value = typeof made === "string" ? outputValue(made, record.entry.vout) : null;
+        }
+        const funding = history.find((item) => item.tx_hash === record.entry.txid);
+        if (funding && !record.created) record.created = headerTime(await line.call("blockchain.block.header", [funding.height]));
+        const spend = best(record);
+        if (spend && spend.height > 0 && !spend.time) spend.time = headerTime(await line.call("blockchain.block.header", [spend.height]));
+      } catch { /* shown without it */ }
+      renderItems();
+    };
+    const best = (record) => {                                  // the spend to show: in a block, the first; else the newest in the mempool
+      const spends = [...record.spends.values()];
+      return spends.filter((s) => s.height > 0).sort((x, y) => x.height - y.height)[0] || spends.sort((x, y) => y.at - x.at)[0];
+    };
+    // the servers' answers, read from the bytes
+    const bytesOf = (text) => Uint8Array.from(typeof text === "string" && text.length % 2 === 0 ? text.match(/../g) || [] : [], (c) => parseInt(c, 16));
+    function varint(b, at) {                                    // [the value, how many bytes]
+      const first = b[at++];
+      if (first < 0xfd) return [first, 1];
+      const width = first === 0xfd ? 2 : first === 0xfe ? 4 : 8;
+      let value = 0;
+      for (let i = 0; i < width; i++) value += b[at + i] * 2 ** (8 * i);
+      return [value, 1 + width];
+    }
+    function inputs(text, visit) {                              // each input's (transaction, output) to visit(), which returns true to stop
+      const b = bytesOf(text);
+      if (b.length < 10) return false;
+      let at = 4;
+      if (b[at] === 0 && b[at + 1] === 1) at += 2;              // a transaction with witnesses
+      let [count, size] = varint(b, at);
+      at += size;
+      for (let i = 0; i < count && at + 41 <= b.length; i++) {
+        const index = b[at + 32] + b[at + 33] * 256 + b[at + 34] * 65536 + b[at + 35] * 2 ** 24;
+        if (visit(hex(b.subarray(at, at + 32).reverse()), index)) return true;
+        at += 36;
+        const [length, n] = varint(b, at);
+        at += n + length + 4;
+      }
+      return false;
+    }
+    const spends = (text, txid, vout) => inputs(text, (prev, index) => prev === txid && index === vout);
+    function outputValue(text, vout) {
+      const b = bytesOf(text);
+      let at = 4;
+      if (b[at] === 0 && b[at + 1] === 1) at += 2;
+      let [count, size] = varint(b, at);
+      at += size;
+      for (let i = 0; i < count; i++) { at += 36; const [length, n] = varint(b, at); at += n + length + 4; }
+      [count, size] = varint(b, at);
+      at += size;
+      for (let i = 0; i < count; i++) {
+        if (i === vout) { let value = 0; for (let k = 0; k < 8; k++) value += b[at + k] * 2 ** (8 * k); return value; }
+        const [length, n] = varint(b, at + 8);
+        at += 8 + n + length;
+      }
+      return null;
+    }
+    const headerTime = (text) => parseInt(String(text).slice(136, 144).match(/../g).reverse().join(""), 16);
+
+    // what is shown: the list on the page (spends.js) takes each spend, and a line says how far the watching has got
+    const show = window.sleepingSpends;
+    function renderItems() {
+      if (!show) return;
+      show.add([...found.values()].flatMap((record) => {
+        const spend = best(record);
+        return spend ? [{ made: record.created || 0, moved: spend.height > 0 ? spend.time : Math.round(spend.at / 1000), sats: record.value,
+                          key: `${record.entry.txid.slice(0, 12)}:${record.entry.vout}`, tx: spend.tx, mempool: spend.height <= 0 }] : [];
+      }));
+    }
+    function renderState() {
+      if (!show) return;
+      const standing = lines.filter((line) => line.state !== "out"), up = standing.filter((line) => line.state === "up");
+      const names = (these) => these.map((line) => line.name).join(" and ");
+      let text;
+      if (!up.length) text = `Not watching: no line to ${names(standing) || "any server"}`;
+      else {
+        const watched = Math.min(...up.map((line) => line.at));
+        const down = standing.filter((line) => line.state !== "up");
+        text = (watched < hashes.length ? `Watching ${nf(watched)} of ${nf(hashes.length)}` : `Watching all ${nf(hashes.length)}`)
+             + ` outputs not known spent for a spend, on ${names(up)}` + (down.length ? `; back to ${names(down)} in a moment` : "");
+      }
+      show.state(text + (note ? ` · ${note}` : ""));
+    }
+
+    // the pace: a tick ten times a second, in a thread of its own so that a tab in the background is not slowed
+    function tick() {
+      stand();
+      const now = Date.now();
+      for (const line of lines) {
+        if (line.state === "down" && now >= line.retryAt) line.open();
+        if (line.state !== "up") continue;
+        if (line.flights.some((flight) => now - flight.at > ANSWER)) { line.fail("no answer within 30 s"); continue; }
+        if (now >= line.pingAt) { line.pingAt = now + PING; line.call("server.ping", [], 10000).catch(() => {}); }
+        if (now >= line.nextAt && line.sent < hashes.length) {
+          line.subscribe(hashes.slice(line.sent, line.sent + line.batch));
+          line.sent = Math.min(hashes.length, line.sent + line.batch);
+          line.nextAt = now + PAUSE;
+        }
+      }
+      if (!busy && queue.length && Date.now() >= queue[0].due) busy = look(queue.shift()).finally(() => { busy = null; });
+      renderState();
+    }
+    let ticker;
+    try {
+      ticker = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 100)"], { type: "text/javascript" })));
+      ticker.onmessage = tick;
+    } catch { ticker = setInterval(tick, 100); }
+    addEventListener("pagehide", () => {
+      running = false;
+      lines.forEach((line) => line.close());
+      if (ticker.terminate) ticker.terminate(); else clearInterval(ticker);
+    });
+    lines.forEach((line) => line.open());
+    tick();
+  }
+})();
