@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visitors · pubkey.health</title><link rel="icon" href="data:,">
+<!--
+  Who is viewing pubkey.health, read straight from nostr. Not part of the site: open this file in a browser (double-click it, or
+  python3 -m http.server and open /stats.html). It subscribes on the same ten relays the site publishes to, for the visit events
+  (kind 30078, tag t "pubkey-health-visit", or e the site's note), and keeps listening, so new visits appear as they come.
+
+  Each event is one browser on one day (UTC): its pubkey is that browser's own key, its d tag the day. So a pubkey is a browser,
+  and a pubkey on more than one day is a browser that came back. Anyone can publish such an event: these are counts of keys, not
+  proof of people. ?skip=<hex pubkey>,<hex pubkey> leaves keys out (your own test browsers, say).
+-->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2efe3,#050805);--fg:light-dark(#0d3a1c,#39ff6a);--muted:light-dark(#3d6648,#5fcf7e);
+--line:light-dark(#c3cdb6,#1b4a29);--soft:light-dark(#e8e4d4,#0a130c);--accent:light-dark(#8f4400,#ffb000);--bad:light-dark(#9a1c1c,#ff6b6b);
+--glow:light-dark(transparent,rgba(57,255,106,.3));--accent-glow:light-dark(transparent,rgba(255,176,0,.35));background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-shadow:0 0 5px var(--glow)}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 22px 60px}
+h1{font-size:26px;margin:0 0 4px}h1::before{content:"> "}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:400;margin:34px 0 10px}
+h2::before{content:"// "}
+.sub{color:var(--muted);font-size:12px;margin:0 0 22px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line)}
+.tile{padding:14px 16px;border-left:1px dashed var(--line)}.tile:first-child{border-left:0}
+.tile span{display:block;color:var(--muted);font-size:12px}
+.tile b{display:block;font-size:30px;color:var(--accent);text-shadow:0 0 8px var(--accent-glow);font-variant-numeric:tabular-nums}
+.tile small{color:var(--muted);font-size:12px}
+.chart{position:relative;border:1px solid var(--line);padding:14px 14px 6px}
+.chart svg{display:block;width:100%;height:220px;overflow:visible}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .axis{fill:var(--muted);font-size:11px}
+.chart .bar{fill:var(--accent);pointer-events:none}
+.chart .hit{fill:transparent;cursor:default}
+.chart .hit:hover+.bar,.chart .bar.on{fill:var(--fg)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--accent);padding:6px 9px;font-size:12px;white-space:nowrap;display:none;z-index:2}
+.tip b{color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:400;font-size:12px;text-align:left;padding:0 10px 6px 0;border-bottom:1px solid var(--line)}
+td{padding:6px 10px 6px 0;border-top:1px dashed var(--line)}
+td.r,th.r{text-align:right}
+.ok{color:var(--fg)}.wait{color:var(--muted)}.bad{color:var(--bad)}
+.mono{font-size:12px;color:var(--muted)}
+.cols>div{min-width:0}td{overflow-wrap:anywhere}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 34px}
+details summary{cursor:pointer;color:var(--muted);font-size:12px;margin-top:8px}
+@media (max-width:760px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile:nth-child(3){border-left:0}.tile:nth-child(n+3){border-top:1px dashed var(--line)}.cols{grid-template-columns:1fr}}
+</style></head>
+<body><div class="wrap">
+<h1>Visitors · pubkey.health</h1>
+<p class="sub" id="sub">Connecting to the relays…</p>
+
+<div class="tiles">
+  <div class="tile"><span>Browsers, all time</span><b id="t-all">—</b><small id="t-all-s">&nbsp;</small></div>
+  <div class="tile"><span>Today (UTC)</span><b id="t-today">—</b><small id="t-today-s">&nbsp;</small></div>
+  <div class="tile"><span>Last 7 days</span><b id="t-week">—</b><small id="t-week-s">&nbsp;</small></div>
+  <div class="tile"><span>Came back</span><b id="t-back">—</b><small id="t-back-s">&nbsp;</small></div>
+</div>
+
+<h2>Browsers per day, last 30 days (UTC)</h2>
+<div class="chart" id="chart"><svg id="svg" role="img" aria-label="Browsers per day, last 30 days"></svg><div class="tip" id="tip"></div></div>
+<details><summary>As a table</summary><table><thead><tr><th>Day</th><th class="r">Browsers</th><th class="r">New</th><th class="r">Came back</th></tr></thead><tbody id="days"></tbody></table></details>
+
+<div class="cols">
+  <div>
+    <h2>Latest visits</h2>
+    <table><thead><tr><th>Seen</th><th>Day</th><th>Browser</th></tr></thead><tbody id="latest"></tbody></table>
+  </div>
+  <div>
+    <h2>Relays</h2>
+    <table><thead><tr><th>Relay</th><th>State</th><th class="r">Events</th></tr></thead><tbody id="relays"></tbody></table>
+  </div>
+</div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.snort.social", "wss://offchain.pub",
+                  "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://relay.coinos.io", "wss://relay.fountain.fm", "wss://nostr.data.haus"];
+  const NOTE = "beab8760e0c26e74e616f13513d05563c1a8013f2786650228579005f7e59768";
+  const KIND = 30078, TAG = "pubkey-health-visit", PREFIX = "pubkey.health:visit:";
+  const skip = new Set((new URLSearchParams(location.search).get("skip") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
+
+  const visits = new Map();               // "pubkey day" -> { pubkey, day, at }: one browser on one day, however many relays tell of it
+  const relays = RELAYS.map((url) => ({ url, state: "connecting", events: 0, done: false, seen: new Set(), refused: false }));
+  const nf = (n) => n.toLocaleString("en-US");
+  const today = () => new Date().toISOString().slice(0, 10);
+  const dayOf = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+  const ago = (at) => {
+    const s = Date.now() / 1000 - at;
+    if (s < 90) return "just now";
+    if (s < 5400) return `${Math.round(s / 60)} min ago`;
+    if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+    return `${Math.round(s / 86400)} days ago`;
+  };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  function take(relay, event) {
+    if (!event || event.kind !== KIND || typeof event.pubkey !== "string") return;
+    const d = (event.tags || []).find((t) => t[0] === "d");
+    if (!d || typeof d[1] !== "string" || !d[1].startsWith(PREFIX)) return;
+    const day = d[1].slice(PREFIX.length);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || skip.has(event.pubkey)) return;
+    if (relay.seen.has(event.id)) return;  // one event can match both filters
+    relay.seen.add(event.id);
+    relay.events++;
+    const key = `${event.pubkey} ${day}`, had = visits.get(key);
+    if (!had || event.created_at > had.at) visits.set(key, { pubkey: event.pubkey, day, at: event.created_at });
+    soon();
+  }
+
+  function open(relay) {
+    let socket;
+    try { socket = new WebSocket(relay.url); } catch (_) { relay.state = "failed"; soon(); return; }
+    socket.onopen = () => {
+      relay.state = "reading";
+      socket.send(JSON.stringify(["REQ", "visits", { kinds: [KIND], "#t": [TAG] }, { kinds: [KIND], "#e": [NOTE] }]));
+      soon();
+    };
+    socket.onmessage = (m) => {
+      let msg;
+      try { msg = JSON.parse(m.data); } catch (_) { return; }
+      if (msg[0] === "EVENT") take(relay, msg[2]);
+      else if (msg[0] === "EOSE") { relay.done = true; relay.state = "live"; soon(); }
+      else if (msg[0] === "CLOSED") { relay.refused = true; relay.state = `refused: ${msg[2] || ""}`; soon(); socket.close(); }
+    };
+    socket.onerror = () => { relay.state = "failed"; soon(); };
+    socket.onclose = () => {
+      if (relay.refused) return;            // a relay that will not answer this query is not asked again
+      if (relay.state === "live" || relay.state === "reading") relay.state = "reconnecting";
+      soon();
+      setTimeout(() => open(relay), 15000);   // keep listening: a dropped relay is tried again
+    };
+  }
+
+  let pending = false;
+  const soon = () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } };
+
+  function draw() {
+    const all = [...visits.values()];
+    const first = new Map(), daysOf = new Map();
+    for (const v of all) {
+      if (!first.has(v.pubkey) || v.day < first.get(v.pubkey)) first.set(v.pubkey, v.day);
+      daysOf.set(v.pubkey, (daysOf.get(v.pubkey) || 0) + 1);
+    }
+    const byDay = new Map();
+    for (const v of all) {
+      const row = byDay.get(v.day) || { browsers: 0, fresh: 0 };
+      row.browsers++;
+      if (first.get(v.pubkey) === v.day) row.fresh++;
+      byDay.set(v.day, row);
+    }
+    const t = today(), week = new Set(Array.from({ length: 7 }, (_, i) => dayOf(i)));
+    const weekKeys = new Set(all.filter((v) => week.has(v.day)).map((v) => v.pubkey));
+    const back = [...daysOf.values()].filter((n) => n > 1).length;
+    const todayRow = byDay.get(t) || { browsers: 0, fresh: 0 };
+    set("t-all", nf(first.size), `${nf(all.length)} browser-days`);
+    set("t-today", nf(todayRow.browsers), `${nf(todayRow.fresh)} new`);
+    set("t-week", nf(weekKeys.size), "distinct browsers");
+    set("t-back", nf(back), first.size ? `${Math.round((100 * back) / first.size)}% of all browsers` : " ");
+
+    const live = relays.filter((r) => r.done).length;
+    document.getElementById("sub").textContent = `${live} of ${relays.length} relays read in full, listening for new visits`
+      + (skip.size ? ` · leaving out ${skip.size} key${skip.size === 1 ? "" : "s"}` : "");
+
+    const span = Array.from({ length: 30 }, (_, i) => dayOf(29 - i)).map((day) => ({ day, ...(byDay.get(day) || { browsers: 0, fresh: 0 }) }));
+    chart(span);
+    document.getElementById("days").innerHTML = [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .map(([day, r]) => `<tr><td>${day}</td><td class="r">${nf(r.browsers)}</td><td class="r">${nf(r.fresh)}</td><td class="r">${nf(r.browsers - r.fresh)}</td></tr>`).join("")
+      || '<tr><td colspan="4" class="wait">No visits yet</td></tr>';
+    document.getElementById("latest").innerHTML = all.sort((a, b) => b.at - a.at).slice(0, 15)
+      .map((v) => `<tr><td>${ago(v.at)}</td><td>${v.day}</td><td class="mono" title="${esc(v.pubkey)}">${esc(v.pubkey.slice(0, 12))}…${daysOf.get(v.pubkey) > 1 ? " ↺" : ""}</td></tr>`).join("")
+      || '<tr><td colspan="3" class="wait">No visits yet</td></tr>';
+    document.getElementById("relays").innerHTML = relays.map((r) => {
+      const cls = r.state === "live" ? "ok" : /fail|refused/.test(r.state) ? "bad" : "wait";
+      return `<tr><td>${esc(r.url.replace("wss://", ""))}</td><td class="${cls}">${esc(r.state)}</td><td class="r">${nf(r.events)}</td></tr>`;
+    }).join("");
+  }
+
+  function set(id, big, small) {
+    document.getElementById(id).textContent = big;
+    document.getElementById(`${id}-s`).textContent = small;
+  }
+
+  // one series, one hue: browsers per day as bars from a zero baseline, a recessive grid, and a tooltip per bar
+  function chart(span) {
+    const svg = document.getElementById("svg"), tip = document.getElementById("tip"), box = document.getElementById("chart");
+    const W = svg.clientWidth || 800, H = 220, left = 34, bottom = 22, top = 8;
+    const max = Math.max(1, ...span.map((d) => d.browsers));
+    const step = Math.max(1, Math.ceil(max / 4));
+    const ceil = step * Math.ceil(max / step);
+    const y = (v) => top + (H - top - bottom) * (1 - v / ceil);
+    const slot = (W - left) / span.length, bar = Math.max(2, Math.min(22, slot - 4));
+    let out = "";
+    for (let v = 0; v <= ceil; v += step) out += `<line class="grid" x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    span.forEach((d, i) => {
+      const x = left + i * slot + (slot - bar) / 2, h = y(0) - y(d.browsers);
+      if (i % 5 === 4 || i === span.length - 1) out += `<text class="axis" x="${x + bar / 2}" y="${H - 4}" text-anchor="middle">${d.day.slice(5)}</text>`;
+      out += `<rect class="hit" data-i="${i}" x="${left + i * slot}" y="${top}" width="${slot}" height="${H - top - bottom}"/>`;
+      if (d.browsers) out += `<path class="bar" d="M${x},${y(0)}V${y(d.browsers) + Math.min(4, h)}q0,-${Math.min(4, h)} ${Math.min(4, bar / 2)},-${Math.min(4, h)}H${x + bar - Math.min(4, bar / 2)}q${Math.min(4, bar / 2)},0 ${Math.min(4, bar / 2)},${Math.min(4, h)}V${y(0)}Z"/>`;
+      else out += '<path class="bar"/>';
+    });
+    svg.innerHTML = out;
+    svg.onmousemove = (e) => {
+      const hit = e.target.closest(".hit");
+      if (!hit) { tip.style.display = "none"; return; }
+      const d = span[Number(hit.dataset.i)];
+      tip.innerHTML = `${d.day}<br><b>${nf(d.browsers)}</b> browser${d.browsers === 1 ? "" : "s"} · ${nf(d.fresh)} new`;
+      tip.style.display = "block";
+      const r = box.getBoundingClientRect();
+      tip.style.left = `${Math.min(e.clientX - r.left + 12, r.width - tip.offsetWidth - 4)}px`;
+      tip.style.top = `${e.clientY - r.top - 44}px`;
+    };
+    svg.onmouseleave = () => { tip.style.display = "none"; };
+  }
+
+  window.addEventListener("resize", soon);
+  setInterval(soon, 60000);               // the "ago" times and the day roll on
+  relays.forEach(open);
+  draw();
+})();
+</script>
+</body></html>

@@ -438,6 +438,21 @@ To see the visits, subscribe on any of those relays to:
 ["REQ", "visits", {"kinds": [30078], "#e": ["beab8760e0c26e74e616f13513d05563c1a8013f2786650228579005f7e59768"]}]
 ```
 
+Or open `stats.html` (at the top of the repository, not part of the
+site): it does that on all ten relays and keeps listening. It shows the
+browsers seen all time, today, in the last seven days and on more than
+one day; a chart of browsers per day over the last thirty days (with the
+same as a table); the latest visits; and how each relay is answering.
+Serve it rather than opening the file, so the browser lets it connect:
+
+```sh
+python3 -m http.server 8768 --bind 127.0.0.1    # then open http://127.0.0.1:8768/stats.html
+```
+
+`?skip=<pubkey>,<pubkey>` leaves out keys, such as your own test
+browsers. Anyone can publish an event with this tag, so these are counts
+of keys, not proof of people.
+
 Each distinct `pubkey` is a browser, each event a day it came. The
 signing is BIP-340 Schnorr written out in the file, with SHA-256 from the
 browser's `crypto.subtle`, so nothing is loaded for it; it gives the
