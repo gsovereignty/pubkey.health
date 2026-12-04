@@ -68,7 +68,10 @@ def spends(data, rows, watch=""):
     tip = f'<span class="tip">[ TIP {data["tip"]:,} ]</span>' if data.get("tip") else ""
     windows = "".join(f'<div class="cell" data-window="{seconds}"><span>// MOVED_{name}</span><b>— BTC</b><small>&nbsp;</small></div>'
                       for name, seconds in (("24H", 86400), ("7D", 7 * 86400), ("30D", 30 * 86400), ("1Y", 365 * 86400)))
-    body = f"""<div class="shell"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span>{tip}</div>
+    follow = ('<details class="follow"><summary>[ FOLLOW ME ]</summary><div class="menu">'
+              '<a href="https://x.com/gsovereigntyg" target="_blank" rel="noopener">Twitter · @gsovereigntyg</a>'
+              '<a href="https://primal.net/gsovereignty" target="_blank" rel="noopener">Nostr · gsovereignty</a></div></details>')
+    body = f"""<div class="shell"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span><span class="right">{tip}{follow}</span></div>
 <h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1>
 <div class="moved" id="moved">{windows}</div>
 <section class="pending" id="pending" hidden><h2>Unconfirmed</h2><ul class="spends" id="unconfirmed"></ul></section>
@@ -174,7 +177,7 @@ def about(data):
 <p><b>By a small tracker, so that the same spend is not asked for by every visitor.</b> It keeps two lines open to public Electrum servers run by different people and subscribes every output believed unspent. When a server reports a change, the tracker reads the transaction and the block and checks them itself; it records a spend in the mempool first and then in a block, reverts it if it leaves the chain, and marks it expired if it leaves the mempool without being mined. Once a day it asks every watched output's history again from both servers and compares them. What it finds is written into the page by the next build. It is a good guest: at most about one batch of requests a second on a line, and a server that refuses or asks to be asked more slowly is left alone for hours.</p>
 
 <h2>Counting visitors</h2>
-<p>The first time a browser opens the site, the page makes it a random nostr key and keeps it in that browser's own storage. Once a day it signs an empty event with that key (kind 30078, tagged <code>pubkey-health-visit</code> and with the day) and sends it to three public nostr relays: nos.lol, relay.primal.net and nostr.mom. Each distinct key is a browser, and each event a day it came. The event carries nothing about you: no address, no page, no words, and the key is used for nothing else. <b>The relays, like the Electrum servers, see the address the connection comes from</b>, and the events are public: anyone can count them. To open the site without it, add <code>?count=off</code> to its address.</p>
+<p>The first time a browser opens the site, the page makes it a random nostr key and keeps it in that browser's own storage. Once a day it signs an empty event with that key (kind 30078, tagged <code>pubkey-health-visit</code> and with the day, and answering the site's own nostr note) and sends it to ten public nostr relays, among them nos.lol, relay.primal.net and nostr.mom, connecting to each, publishing and disconnecting. Each distinct key is a browser, and each event a day it came. The event carries nothing about you: no address, no page, no words, and the key is used for nothing else. <b>The relays, like the Electrum servers, see the address the connection comes from</b>, and the events are public: anyone can count them. To open the site without it, add <code>?count=off</code> to its address.</p>
 
 <h2>Caveats</h2>
 <ul>

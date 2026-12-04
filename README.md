@@ -265,14 +265,15 @@ the last 24 hours, 7 days, 30 days and 365 days, each with its count of outputs.
 in the browser from the lines the page carries and what its own watching
 adds, by when each output was moved (a spend in the mempool counts from
 when it was seen), and works them out again each minute and on each change.
-Once the page is scrolled well down, a "[ ↑ TOP ]" button in the
+Beside the chain tip, a "[ FOLLOW ME ]" button opens two links: Twitter
+(x.com/gsovereigntyg) and nostr (primal.net/gsovereignty). Once the page is scrolled well down, a "[ ↑ TOP ]" button in the
 bottom right corner takes it back to the top.
 
 **The home page.** One line per first spend, the latest first: what the
-output was worth, the output, how long ago it was created, how long ago
-it was moved, and a link to the spending transaction on mempool.space.
-The times are relative and in round words — "created 17 years ago",
-"moved 2 hours ago" — said again as the page stays open. A spend still in
+output was worth, the output, the day it was created ("dormant since
+16 Dec 2009", UTC), how long ago it was moved in round words ("moved 2
+hours ago", said again as the page stays open), and a link to the
+spending transaction on mempool.space. A spend still in
 the mempool is not in the list: it is in a box of its own above it,
 headed "Unconfirmed" and hidden while there are none, and its "moved" is
 when the spend was first seen. Once it is in a block it leaves the box
@@ -405,9 +406,19 @@ script-written storage still gives a new key: the browser is then
 counted again as new.
 
 Once a day (UTC) the page signs an event with that key and sends it to
-nos.lol, relay.primal.net and nostr.mom: kind 30078 (NIP-78, application
-data), empty content, tags `["d", "pubkey.health:visit:YYYY-MM-DD"]` and
-`["t", "pubkey-health-visit"]`. Being addressable, the relays keep one
+ten relays at once, connecting to each, publishing and disconnecting:
+nos.lol, relay.primal.net, nostr.mom, relay.snort.social, offchain.pub,
+relay.nostr.net, nostr.bitcoiner.social, relay.coinos.io,
+relay.fountain.fm and nostr.data.haus (each took such an event when it
+was set up; relay.damus.io would not connect, relay.nos.social refuses
+the kind and nostr.einundzwanzig.space asks for NIP-05). The event is
+kind 30078 (NIP-78, application data), empty content, tags
+`["d", "pubkey.health:visit:YYYY-MM-DD"]`, `["t", "pubkey-health-visit"]`,
+and `["e", "beab8760…f7e59768", "", "root"]` with `["p", "d91191e3…7efd4075"]`
+answering the site's note
+(`nevent1qvzqqqqqqypzpkg3j83suqzyfw2zcr5zet28pve279chvnpzwklwp0vexal06sr4qqsta2u8vrsvymn5uct0zdgn6p2k8sdgqylj0pn9qg590yq97ljew6qp3t777`).
+Being kind 30078 and not a text note, clients do not show them as
+replies in the thread. Being addressable, the relays keep one
 event per key and day however often it is sent; the page also notes the
 day it last sent and sends nothing more that day. Nothing about the
 visitor is in the event, and no address is asked of any service; the
@@ -418,6 +429,7 @@ To see the visits, subscribe on any of those relays to:
 
 ```json
 ["REQ", "visits", {"kinds": [30078], "#t": ["pubkey-health-visit"]}]
+["REQ", "visits", {"kinds": [30078], "#e": ["beab8760e0c26e74e616f13513d05563c1a8013f2786650228579005f7e59768"]}]
 ```
 
 Each distinct `pubkey` is a browser, each event a day it came. The

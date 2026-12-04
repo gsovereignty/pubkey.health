@@ -1,6 +1,6 @@
 /* The home page: every first spend, one to a line, the latest first.
 
-Each line says how long ago the output was created and how long ago it was moved, in round relative time, and links the spending transaction on
+Each line says the day the output was created ("dormant since 16 Dec 2009") and how long ago it was moved, in round relative time, and links the spending transaction on
 mempool.space. What the page carries is written into it last of all (build_site.spend_list) and drawn a few hundred lines at a time as the page is
 scrolled; what the page's own watching finds (live.js) is added as it comes. Spends still in the mempool are not in the list: they are in a box of
 their own above it, hidden while there are none.
@@ -42,12 +42,14 @@ their own above it, hidden while there are none.
       }
       return `${Math.round(s)} seconds ago`;
     }
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const day = (at) => { const d = new Date(at * 1000); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
     const when = (word, at) => (at ? `<span class="t" data-at="${at}" data-word="${word}">${word} ${ago(Date.now() / 1000 - at)}</span>`
                                    : '<span class="t">—</span>');
     const line = (row) => {
       const btc = row.sats == null ? "" : amount(row.sats);
       return `<li${row.mempool ? ' class="mempool"' : ""}><b class="val">${btc}</b><span class="out mono">${row.key}</span>`
-        + when("created", row.made) + when("moved", row.moved)
+        + (row.made ? `<span class="t">dormant since ${day(row.made)}</span>` : '<span class="t">—</span>') + when("moved", row.moved)
         + `<a class="tx" href="${data.explorer}${row.tx}" target="_blank" rel="noopener">${row.tx.slice(0, 12)}…</a>`
         + "<i></i></li>";
     };

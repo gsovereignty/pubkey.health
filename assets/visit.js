@@ -2,19 +2,24 @@
 
 Each browser gets a key of its own the first time it opens the site, made here and kept in its own storage (localStorage, with a copy in IndexedDB,
 and the browser asked to keep both), so that the same browser comes back as the same key and is not counted twice. Once a day (UTC) the page signs
-an event with that key and sends it to the relays: kind 30078 (application data, NIP-78), with a `t` tag to subscribe to and a `d` tag naming the
-day, so that a relay keeps one event per browser per day however often it is sent. Nothing about the visitor is in it: no address, no page, no
-words. The key is used for nothing else.
+an event with that key and sends it to ten public relays, each connected to, published to and disconnected from: kind 30078 (application data,
+NIP-78), with a `t` tag to subscribe to, a `d` tag naming the day, so that a relay keeps one event per browser per day however often it is sent,
+and `e` and `p` tags answering the site's note (nevent1qvzqqqqqqypzpkg3…), so that the visits can also be found by that note. Nothing about the
+visitor is in it: no address, no page, no words. The key is used for nothing else.
 
-To see the visits: subscribe on any of the relays to {"kinds":[30078],"#t":["pubkey-health-visit"]}; each distinct pubkey is a browser, each
-event a day it came. Opened on this machine (127.0.0.1, localhost) the page sends nothing unless asked to with ?count=on, and ?count=off stops it
-anywhere.
+To see the visits: subscribe on any of the relays to {"kinds":[30078],"#t":["pubkey-health-visit"]} or {"kinds":[30078],"#e":[the note's id]};
+each distinct pubkey is a browser, each event a day it came. Opened on this machine (127.0.0.1, localhost) the page sends nothing unless asked to
+with ?count=on, and ?count=off stops it anywhere.
 
 The signing is BIP-340 Schnorr over secp256k1, written out below, with SHA-256 from the browser's own crypto.subtle: nothing is loaded for it.
 */
 (() => {
   "use strict";
-  const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom"];
+  const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.snort.social", "wss://offchain.pub",
+                  "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://relay.coinos.io", "wss://relay.fountain.fm", "wss://nostr.data.haus"];
+  // the note every visit answers (nevent1qvzqqqqqqypzpkg3…): its id and its author
+  const NOTE = "beab8760e0c26e74e616f13513d05563c1a8013f2786650228579005f7e59768";
+  const AUTHOR = "d91191e30e00444b942c0e82cad470b32af171764c2275bee0bd99377efd4075";
   const KIND = 30078, TAG = "pubkey-health-visit", PREFIX = "pubkey.health:visit:";
   const STORE = "dormant-coins.visit", WAIT = 10000;    // the key and the last day sent; how long to wait for a relay
 
@@ -97,7 +102,7 @@ The signing is BIP-340 Schnorr over secp256k1, written out below, with SHA-256 f
   }
   async function keep(state) { local(state); await idb(state); }
 
-  function send(event) {                   // to each relay: true once any of them says it took it
+  function send(event) {                   // to each relay at once: connect, publish, disconnect; true if any of them took it
     return Promise.all(RELAYS.map((url) => new Promise((done) => {
       let socket;
       const finish = (ok) => { try { socket.close(); } catch (_) {} done(ok); };
@@ -113,7 +118,7 @@ The signing is BIP-340 Schnorr over secp256k1, written out below, with SHA-256 f
         };
         socket.onerror = () => { clearTimeout(timer); finish(false); };
       } catch (_) { clearTimeout(timer); finish(false); }
-    }))).then((answers) => answers.some(Boolean));
+    }))).then((answers) => { window.dormantVisit.last = RELAYS.map((url, i) => [url, answers[i]]); return answers.some(Boolean); });
   }
 
   async function visit() {
@@ -128,7 +133,7 @@ The signing is BIP-340 Schnorr over secp256k1, written out below, with SHA-256 f
     const day = new Date().toISOString().slice(0, 10);
     if (state.sent === day) return;        // this browser is counted for today already
     const d = BigInt("0x" + state.key), pubkey = xonly(d), created_at = Math.floor(Date.now() / 1000);
-    const tags = [["d", PREFIX + day], ["t", TAG]], content = "";
+    const tags = [["d", PREFIX + day], ["t", TAG], ["e", NOTE, "", "root"], ["p", AUTHOR]], content = "";
     const id = hex(await sha256(new TextEncoder().encode(JSON.stringify([0, pubkey, created_at, KIND, tags, content]))));
     const sig = hex(await sign(bytes(id), d, crypto.getRandomValues(new Uint8Array(32))));
     if (await send({ id, pubkey, created_at, kind: KIND, tags, content, sig })) await keep({ key: state.key, sent: day });
