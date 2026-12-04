@@ -1,0 +1,40 @@
+# Serve the site on GitHub Pages (pubkey.health).
+#
+# The site is built on the machine that runs the tracker, not here: publish.sh
+# packs site/ into site.tar.gz, puts it on the release tagged "site", and starts
+# this workflow, which unpacks it and deploys it as it is.
+name: Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Fetch the site as last published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download site --repo "$GITHUB_REPOSITORY" --pattern site.tar.gz --dir .
+          mkdir _site
+          tar xzf site.tar.gz -C _site
+          test -f _site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
