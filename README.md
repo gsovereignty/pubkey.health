@@ -265,8 +265,8 @@ adds, by when each output was moved (a spend in the mempool counts from
 when it was seen), and works them out again each minute and on each change.
 Beside the chain tip, a "[ FOLLOW ME ]" button opens two links: Twitter
 (x.com/gsovereigntyg) and nostr (primal.net/gsovereignty). Once the page is scrolled well down, a "[ ↑ TOP ]" button in the
-bottom right corner takes it back to the top. Directly above the list of spends
-sits a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
+bottom right corner takes it back to the top. Above the mempool box and the list of
+spends sits a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
 utxo-filter --since genesis --until 2011-01-01 --script p2pk`, kept on one
 line (it scrolls sideways on a phone rather than breaking).
 
@@ -276,7 +276,7 @@ UTC), and how long ago it was moved in round words ("moved 2 hours ago",
 said again as the page stays open), followed by a small "↗" linking to
 the spending transaction on mempool.space. No transaction ids are shown. A spend still in
 the mempool is not in the list: it is in a box of its own above it,
-headed "Unconfirmed" and hidden while there are none, and its "moved" is
+headed "Mempool" and hidden while there are none, and its "moved" is
 when the spend was first seen. Once it is in a block it leaves the box
 for its place in the list. `build_site.spend_list` writes the
 lines into the page last of all, after everything there is to see, and
