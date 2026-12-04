@@ -23,6 +23,7 @@ import hashlib
 import json
 import logging
 import sqlite3
+import shutil
 import sys
 import time
 from collections import defaultdict
@@ -227,8 +228,8 @@ def spend_list(rows, live):
 
 
 def listing(rows):
-    """Every output for the Outputs page to filter: address, sats, block made in, time made, state, block spent in, time spent."""
-    return [[r["address"], r["value"], r["created_height"], r["created_time"], r["status"], r["spend_height"] or 0, r["spend_time"] or 0]
+    """Every output for the Outputs page to filter: address, sats, block made in, time made, state, block spent in, time spent, the transaction that made it."""
+    return [[r["address"], r["value"], r["created_height"], r["created_time"], r["status"], r["spend_height"] or 0, r["spend_time"] or 0, r["txid"]]
             for r in sorted(rows, key=lambda r: (r["created_height"], r["txid"], r["vout"]))]
 
 
@@ -248,19 +249,15 @@ def write(site, files):
     return written, same
 
 
-WRITTEN = {}          # what each output's page was last written from: {its path: (the day, its outputs as they stand)}
-
-
 def build(starting, tracker, site, indexer=None):
-    """Write the whole site from the record: (files, written, unchanged on disk, left as they were).
+    """Write the whole site from the record: (files, written, unchanged on disk).
 
     `indexer` is the indexers' answers beside the starting data, unless given.
 
-    The main pages and the style sheets are always written out again and
-    compared with what is there. An output's page carries nothing that
-    changes from one event to the next, so it is written out again only
-    when one of the address's outputs has changed, or the day of its age
-    has: a spend costs a handful of files, not all fifty thousand.
+    The pages and the style sheets are written out again and compared
+    with what is there; a file already as it should be is left alone.
+    There is no page per output: links to an output open the transaction
+    that made it on mempool.space.
     """
     started = time.time()
     rows, meta, live = load(starting, tracker, indexer if indexer is not None else Path(starting).with_name("indexer.sqlite"))
@@ -273,27 +270,14 @@ def build(starting, tracker, site, indexer=None):
              "outputs.html": site_pages.outputs(dict(data, outputs=listing(rows)))}
     files.update({f"assets/{name}": (here / name).read_text()
                   for name in ("site.css", "site.js", "visit.js", "spends.js", "home.js", "flow.js", "outputs.js", "live.js")})
-    top = len(files)                     # the pages and the assets, before one page per address
-    by_address = defaultdict(list)
-    for r in rows:
-        by_address[r["address"]].append(r)
-    day_of = data["asof"]["at"] // 86400 * 86400          # an output's age is reckoned to the start of this day, and changes with the day
-    kept = 0
-    for address, group in by_address.items():
-        path, target = f"o/{address}.html", site / "o" / f"{address}.html"
-        key = (day_of, data["still"]["chip"], data["still"]["footer"],
-               tuple((r["txid"], r["vout"], r["status"], r["spend_txid"], r["spend_height"], r["spend_time"], r["time_from"], r.get("note")) for r in group))
-        if WRITTEN.get(str(target)) == key and target.exists():
-            kept += 1
-            continue
-        files[path] = site_pages.output_page(address, group, day_of, data["still"]["chip"], data["still"]["footer"])
-        WRITTEN[str(target)] = key
+    old = site / "o"                     # the page per address that the site once had: no longer written, and taken away
+    if old.is_dir():
+        shutil.rmtree(old)
     written, same = write(site, files)
     spent, never, pending = data["totals"]["spent"], data["totals"]["unspent"], data["totals"]["pending"]
     log.info("the site: %d outputs, %d spent, %d never spent, %d in the mempool, %d flagged; %d files: %d written, %d already as they are, "
-             "%d left as they were, in %.1f s", len(rows), spent, never, pending, data["totals"]["flagged"], len(by_address) + top, written, same,
-             kept, time.time() - started)
-    return len(by_address) + top, written, same, kept
+             "in %.1f s", len(rows), spent, never, pending, data["totals"]["flagged"], len(files), written, same, time.time() - started)
+    return len(files), written, same
 
 
 def main():
@@ -308,8 +292,8 @@ def main():
     parser.add_argument("--site", type=Path, default=here / "site")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stdout)
-    count, written, same, kept = build(args.starting, None if args.no_tracker else args.tracker, args.site, args.indexer)
-    print(f"{count:,} files in {args.site}, {written:,} written, {same:,} already as they are, {kept:,} left as they were")
+    count, written, same = build(args.starting, None if args.no_tracker else args.tracker, args.site, args.indexer)
+    print(f"{count:,} files in {args.site}, {written:,} written, {same:,} already as they are")
 
 
 if __name__ == "__main__":

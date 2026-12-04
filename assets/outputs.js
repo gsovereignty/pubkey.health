@@ -1,4 +1,4 @@
-/* Outputs: every output, filtered in the browser out of one file; an address goes straight to its page. */
+/* Outputs: every output, filtered in the browser out of one file; an address opens the transaction that made the output, on mempool.space. */
 (() => {
   const data = JSON.parse(document.getElementById("data").textContent);
   const nf = (n, d = 0) => n.toLocaleString("en-US", { maximumFractionDigits: d });
@@ -11,22 +11,19 @@
   function row(o) {
     const tr = document.createElement("tr");
     if (o[4] === "mempool" || o[4] === "flagged") tr.className = "pending";
-    tr.innerHTML = `<td><a href="o/${o[0]}.html" data-tooltip="${o[0]}">${o[0]}</a></td><td class="r">${nf(o[1] / 1e8, 2)}</td>`
+    tr.innerHTML = `<td><a href="${data.explorer}${o[7]}" target="_blank" rel="noopener" data-tooltip="${o[7]}">${o[0]}</a></td><td class="r">${nf(o[1] / 1e8, 2)}</td>`
       + `<td>${o[2]} · ${date(o[3])}</td><td>${o[4] === "spent" ? `${o[5]} · ${date(o[6])}` : status[o[4]]}</td>`;
     return tr;
   }
   function find() {
     const needle = go.value.trim().toLowerCase();
-    if (/^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(needle)) { location.href = `o/${needle}.html`; return; }
+    if (!needle) { list(true); return; }
     table.innerHTML = "";
     shown = 0;
     more.hidden = true;
-    if (!needle) { counts.textContent = "Type an address, or the first characters of one."; return; }
     const hits = data.outputs.filter((o) => o[0].toLowerCase().startsWith(needle));
-    counts.textContent = `${nf(hits.length)} output${hits.length === 1 ? "" : "s"} on addresses that begin so`;
-    if (hits.length === 1) { location.href = `o/${hits[0][0]}.html`; return; }
-    table.appendChild(row(hits[0]));
-    shown = 1;
+    counts.textContent = `${nf(hits.length)} output${hits.length === 1 ? "" : "s"} on addresses that begin so${hits.length > 200 ? ": the first 200" : ""}`;
+    for (const o of hits.slice(0, 200)) table.appendChild(row(o));
   }
   function list(reset) {
     const want = state.value, year = made.value;
@@ -45,6 +42,6 @@
   go.addEventListener("change", find);
   more.addEventListener("click", () => list(false));
   [made, state].forEach((select) => select.addEventListener("change", () => list(true)));
-  counts.textContent = `${nf(data.totals.outputs)} outputs. Type an address to open its page, or pick a year made and a state.`;
+  counts.textContent = `${nf(data.totals.outputs)} outputs. Type an address, or pick a year made and a state.`;
   list(true);
 })();

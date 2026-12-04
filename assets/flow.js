@@ -14,10 +14,10 @@
     + `<div class="stat"><b>${nf(t.unspent)}</b><span>never spent · ${btc(t.unspent_btc)} BTC</span></div>`
     + `<div class="stat now"><b>${nf(data.today.n)}</b><span>first spends on ${data.today.label} · ${btc(data.today.btc)} BTC · ${t.pending} more in the mempool</span></div>`;
   document.getElementById("latest").innerHTML = data.pending.map((p) => `<li class="pending"><span class="date">mempool</span>`
-      + `<a href="o/${p[6]}.html">${short(p[3], p[4])}</a><b class="val">${nf(p[2], 2)} BTC</b>`
+      + `<a href="${data.explorer}${p[3]}" target="_blank" rel="noopener">${short(p[3], p[4])}</a><b class="val">${nf(p[2], 2)} BTC</b>`
       + `<span class="dim">mined ${date(p[0])}, never spent until now · <a href="${data.explorer}${p[5]}" target="_blank" rel="noopener">${p[5].slice(0, 12)}…</a></span></li>`).join("")
     + data.latest.slice(0, 6).map((l) => `<li><span class="date">${dayMonth(l[1])}</span>`
-      + `<a href="o/${l[6]}.html">${short(l[3], l[4])}</a><b class="val">${nf(l[2], 2)} BTC</b>`
+      + `<a href="${data.explorer}${l[3]}" target="_blank" rel="noopener">${short(l[3], l[4])}</a><b class="val">${nf(l[2], 2)} BTC</b>`
       + `<span class="dim">mined ${date(l[0])} · <a href="${data.explorer}${l[5]}" target="_blank" rel="noopener">${l[5].slice(0, 12)}…</a></span></li>`).join("");
   const grid = document.getElementById("grid"), detail = document.getElementById("detail");
   let cell = data.cells.reduce((best, k) => (!best || k.n > best.n ? k : best), null);     // the busiest to begin with
@@ -45,7 +45,7 @@
     const made = `made ${MONTHS[cell.cx % 12]} ${data.firstMade + Math.floor(cell.cx / 12)}`;
     const when = cell.cy === data.neverRow ? "never spent" : `first spent in ${label(cell.cy)}`;
     detail.innerHTML = `<h3><b>${made}</b> → ${when}</h3><p>${nf(cell.n)} outputs · ${nf(cell.btc)} BTC · ${(cell.n / t.outputs * 100).toFixed(1)}% of the set · largest in this group:</p>`
-      + `<ul>${cell.top.map((o) => `<li><b class="val">${nf(o[0], 2)} BTC</b><a class="mono" href="o/${o[6]}.html" data-tooltip="${o[3]}:${o[4]}">${short(o[3], o[4])}</a><span class="dim">${o[2] ? `spent ${date(o[2])}` : "never spent"}</span></li>`).join("")}</ul>`;
+      + `<ul>${cell.top.map((o) => `<li><b class="val">${nf(o[0], 2)} BTC</b><a class="mono" href="${data.explorer}${o[3]}" target="_blank" rel="noopener" data-tooltip="${o[3]}:${o[4]}">${short(o[3], o[4])}</a><span class="dim">${o[2] ? `spent ${date(o[2])}` : "never spent"}</span></li>`).join("")}</ul>`;
   }
   grid.addEventListener("click", (event) => {
     const hit = event.target.closest("[data-cx]");

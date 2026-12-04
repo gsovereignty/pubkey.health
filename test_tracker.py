@@ -567,13 +567,16 @@ def test_site(tmp):
     rig.watching(t)
     eventually(lambda: (site / "index.html").exists() and not t.building.is_set(), "the site written at start")
     pages = lambda: sorted(p for p in site.rglob("*.html"))  # noqa: E731
-    text = lambda name: (site / "o" / f"{name}.html").read_text()  # noqa: E731
+
+    def state(address):                 # an address's state, as the Outputs page carries it
+        page = (site / "outputs.html").read_text()
+        data = json.loads(page.split('<script type="application/json" id="data">', 1)[1].split("</script>", 1)[0])
+        return {o[0]: o[4] for o in data["outputs"]}[address]
+
     for path in pages():
         closes(path)
-    assert 'class="status spent"' in text("known") and ">known</a>" not in text("known")
-    known = rig.read("SELECT spend_txid FROM outputs WHERE address='known'")[0]["spend_txid"]
-    assert f'href="https://mempool.space/tx/{known}">{known}</a>, after' in text("known"), "the spending transaction is linked and named"
-    assert "never spent" in text("address0") and "50.00 BTC" in text("address0")
+    assert not (site / "o").exists(), "no page per output"
+    assert state("known") == "spent" and state("address0") == "unspent"
 
     def every():
         return {p.name: p.read_bytes() for p in pages()}
@@ -582,22 +585,21 @@ def test_site(tmp):
     o = rig.outputs[1]
     first = rig.spend(o)
     rig.world.push_status(rig.script_of(o))
-    eventually(lambda: not t.building.is_set() and 'class="status mempool"' in text("address1"), "the mempool spend on its page")
-    assert f"by <a href=\"https://mempool.space/tx/{first}\">{first}</a> is in the mempool" in text("address1")
+    eventually(lambda: not t.building.is_set() and state("address1") == "mempool", "the mempool spend on the Outputs page")
     after = every()
-    assert {name for name in after if before.get(name) != after[name]} == {"address1.html", "index.html", "years.html", "flow.html", "about.html", "outputs.html"}
+    assert {name for name in after if before.get(name) != after[name]} == {"index.html", "years.html", "flow.html", "about.html", "outputs.html"}
     assert first in (site / "index.html").read_text(), "and on the home page, among those in the mempool"
     before = after
     o = rig.outputs[0]
     spend = rig.spend(o)
     rig.world.mine([spend])
-    eventually(lambda: not t.building.is_set() and 'class="status spent"' in text("address0"), "the confirmed spend on its page")
+    eventually(lambda: not t.building.is_set() and state("address0") == "spent", "the confirmed spend on the Outputs page")
     for path in pages():
         closes(path)
     after = every()
-    assert {name for name in after if before.get(name) != after[name]} == {"address0.html", "index.html", "years.html", "flow.html", "about.html", "outputs.html"}
-    assert f">{spend}</a>, after" in text("address0") and "proved by this site's own code" in text("address0")
-    assert len(after) == 9                              # five pages of the site and four of addresses
+    assert {name for name in after if before.get(name) != after[name]} == {"index.html", "years.html", "flow.html", "about.html", "outputs.html"}
+    assert spend in (site / "index.html").read_text(), "the confirmed spend on the home page"
+    assert len(after) == 5                              # the five pages of the site, and none per output
     build_site.build(rig.starting, rig.tmp / "tracker.sqlite", site)
     assert every() == after, "nothing changed: nothing written"
 

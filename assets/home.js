@@ -7,7 +7,7 @@
   const date = (t) => { const d = new Date(t * 1000); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
   const dayMonth = (t) => { const d = new Date(t * 1000); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
   const slept = (a, b) => `${((b - a) / 31557600).toFixed(1)} yrs`;
-  const page = (o) => `o/${o[6]}.html`;
+  const page = (o) => data.explorer + o[3];   // an output opens the transaction that made it
   const tx = (id) => data.explorer + id;
   const short = (id, vout) => `${id.slice(0, 8)}…:${vout}`;
   const t = data.totals;
@@ -18,13 +18,13 @@
     + `<div class="stat now"><b>${nf(data.today.n)}</b><span>first spends on ${data.today.label} · ${btc(data.today.btc)} BTC · ${t.pending} more in the mempool</span></div>`;
   const feed = document.getElementById("latest");
   feed.innerHTML = data.pending.map((p) => `<li class="pending"><span class="date">mempool</span>`
-      + `<a href="${page(p)}">${short(p[3], p[4])}</a><b class="val">${nf(p[2], 2)} BTC</b>`
+      + `<a href="${page(p)}" target="_blank" rel="noopener">${short(p[3], p[4])}</a><b class="val">${nf(p[2], 2)} BTC</b>`
       + `<span class="dim">mined ${date(p[0])}, never spent until now · <a href="${tx(p[5])}" target="_blank" rel="noopener">${p[5].slice(0, 12)}…</a></span></li>`).join("")
     + data.latest.slice(0, 8).map((l) => `<li><span class="date">${dayMonth(l[1])}</span>`
-      + `<a href="${page(l)}">${short(l[3], l[4])}</a><b class="val">${nf(l[2], 2)} BTC</b>`
+      + `<a href="${page(l)}" target="_blank" rel="noopener">${short(l[3], l[4])}</a><b class="val">${nf(l[2], 2)} BTC</b>`
       + `<span class="dim">mined ${date(l[0])} · slept ${slept(l[0], l[1])} · <a href="${tx(l[5])}" target="_blank" rel="noopener">${l[5].slice(0, 12)}…</a></span></li>`).join("");
   document.getElementById("never").innerHTML = data.never.map((n) => `<li class="wide"><b class="val">${nf(n[0], 2)} BTC</b>`
-    + `<a href="o/${n[5]}.html">${short(n[3], n[4])}</a><span class="dim">mined ${date(n[1])} · block ${nf(n[2])}</span></li>`).join("");
+    + `<a href="${data.explorer}${n[3]}" target="_blank" rel="noopener">${short(n[3], n[4])}</a><span class="dim">mined ${date(n[1])} · block ${nf(n[2])}</span></li>`).join("");
   if (t.flagged) {
     document.getElementById("flagged").hidden = false;
     document.getElementById("flagged").textContent = `${t.flagged} output${t.flagged === 1 ? "" : "s"} flagged: the servers disagree, or what they say does not hold. Nothing is published as settled for them.`;

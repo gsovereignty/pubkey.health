@@ -237,8 +237,10 @@ Every event is also a line in the log.
 `build_site.py` writes static files into `site/`: the home page, a list
 of every first spend; a Charts page with the mockup's "Year panels"
 design; "Creation to spend"; an Outputs page that filters all 52,531; an
-About page; and a page for each of the 52,529 addresses — about 52,500
-files and 100 MB, not in git. Every figure is worked out at build time and
+About page — thirteen files and about 13 MB, not in git. There is no
+page per output: wherever an output is named, its link opens the
+transaction that made it on mempool.space (mempool.space's address pages
+show nothing for pay-to-pubkey coins). Every figure is worked out at build time and
 written into the page itself: nothing is fetched when a page is opened,
 and there is no backend. The pages are `site_pages.py`; the style and the
 scripts are under `assets/` (`spends.js` draws the home page's list,
@@ -290,11 +292,7 @@ they are drawn three hundred at a time as the page is scrolled.
 The tracker writes the site again after each event, in a thread of its
 own, at most once every thirty seconds, and once at start, by running
 `build_site.py` as a subprocess: a change to the site's code takes effect
-at the next build, without restarting the tracker. An output's
-page carries nothing that changes from one event to the next, so it is
-written again only when one of the address's outputs has changed, or the
-day its age is reckoned to: a spend costs a handful of files and a second
-or two, where writing every page again took over a minute. A file whose
+at the next build, without restarting the tracker. A file whose
 content has not changed is left alone; one that has is written whole at
 once, to the side and then renamed, so that a page is never served half
 written. `python3 build_site.py` writes it by hand, and `--no-tracker`
@@ -445,6 +443,23 @@ signatures of BIP-340's own test vectors. Opened on 127.0.0.1 or
 localhost the page sends nothing unless `?count=on` is in its address;
 `?count=off` stops it anywhere. The events are public: anyone can count
 them, or send events with the same tag.
+
+## Publishing
+
+GitHub Pages serves the site at https://pubkey.health. The site is built
+here, where the tracker runs, so it is not built on GitHub: `./publish.sh`
+packs `site/` into `site.tar.gz`, puts it on the release tagged `site`
+(replacing the last one) and starts `.github/workflows/pages.yml`, which
+unpacks it and deploys it as it is. Nothing of `site/` goes into the
+history and no branch is used. It needs `gh`, logged in with rights to
+the repository. Between publishes the home page keeps itself current in
+the browser, through its own watching.
+
+The domain is set in the repository's Pages settings. Its DNS points the
+apex at GitHub Pages (A records 185.199.108.153, 185.199.109.153,
+185.199.110.153 and 185.199.111.153; AAAA records 2606:50c0:8000::153,
+2606:50c0:8001::153, 2606:50c0:8002::153 and 2606:50c0:8003::153) and
+`www` at `gsovereignty.github.io` by CNAME.
 
 ## Caveats
 
