@@ -71,10 +71,20 @@ def spends(data, rows, watch=""):
     follow = ('<details class="follow"><summary>[ FOLLOW ME ]</summary><div class="menu">'
               '<a href="https://x.com/gsovereigntyg" target="_blank" rel="noopener">Twitter · @gsovereigntyg</a>'
               '<a href="https://primal.net/gsovereignty" target="_blank" rel="noopener">Nostr · gsovereignty</a></div></details>')
-    body = f"""<div class="shell top"><span class="right">{tip}{follow}</span></div>
+    safe = ('<details class="follow safe"><summary>[ AM I SAFE? ]</summary><div class="panel">'
+            '<p><b>Your coins are exposed if their public key is already on the chain:</b> coins paid straight to a key, '
+            'as every coin listed here was, and coins left on an address that has already been spent from, since a spend shows the key.</p>'
+            '<p><b>They are covered while only a hash of the key is known:</b> an address that has received but never sent. '
+            'Should public keys ever be broken (a large quantum computer is the threat usually named), exposed coins go first.</p>'
+            '<p><b>Use a new address for every payment, and never pay into one you have spent from.</b></p>'
+            '<blockquote>&ldquo;As an additional firewall, a new key pair should be used for each transaction to keep them '
+            'from being linked to a common owner.&rdquo;<cite>&mdash; Satoshi Nakamoto, '
+            '<a href="https://bitcoin.org/bitcoin.pdf" target="_blank" rel="noopener">Bitcoin: A Peer-to-Peer Electronic Cash System</a>, '
+            '&sect;10 Privacy, 2008</cite></blockquote></div></details>')
+    body = f"""<div class="shell top"><span class="right">{tip}{safe}{follow}</span></div>
 <h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1>
-<div class="moved" id="moved">{windows}</div>
 <div class="shell cmd"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span></div>
+<div class="moved" id="moved">{windows}</div>
 <section class="pending" id="pending" hidden><h2>Mempool</h2><ul class="spends" id="unconfirmed"></ul></section>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>

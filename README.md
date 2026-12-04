@@ -258,17 +258,22 @@ stops blinking when the system asks for reduced motion.
 other pages keep theirs, and are reached from there by their addresses.
 It opens on the chain tip on record, written in at build time, at the
 top right; then the heading "> GENESIS-ERA COINS > ARE MOVING TO SAFETY";
-and four boxes with the value moved in
+directly below it a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
+utxo-filter --since genesis --until 2011-01-01 --script p2pk`, kept on one
+line (it scrolls sideways on a phone rather than breaking); and four boxes with the value moved in
 the last 24 hours, 7 days, 30 days and 365 days, each with its count of outputs. `spends.js` works those out
 in the browser from the lines the page carries and what its own watching
 adds, by when each output was moved (a spend in the mempool counts from
 when it was seen), and works them out again each minute and on each change.
-Beside the chain tip, a "[ FOLLOW ME ]" button opens two links: Twitter
+Beside the chain tip, an "[ AM I SAFE? ]" button opens a short note:
+coins are exposed once their public key is on the chain (paid straight
+to a key, or left on an address already spent from), covered while only
+a hash of the key is known, and the advice is a new address for every
+payment, with Satoshi's own line from the white paper (section 10,
+Privacy): "a new key pair should be used for each transaction". Only one
+of the head's menus is open at a time. A "[ FOLLOW ME ]" button opens two links: Twitter
 (x.com/gsovereigntyg) and nostr (primal.net/gsovereignty). Once the page is scrolled well down, a "[ ↑ TOP ]" button in the
-bottom right corner takes it back to the top. Above the mempool box and the list of
-spends sits a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
-utxo-filter --since genesis --until 2011-01-01 --script p2pk`, kept on one
-line (it scrolls sideways on a phone rather than breaking).
+bottom right corner takes it back to the top.
 
 **The home page.** One line per first spend, the latest first: what the
 output was worth, the day it was created ("dormant since 16 Dec 2009",

@@ -172,7 +172,7 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 /* the home page's head: a shell line, the heading, and the value moved; a way back to the top */
 .sc .shell{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 18px;color:var(--muted);font-size:12px;margin:28px 0 0}
 .sc .shell.top{justify-content:flex-end}
-.sc .shell.cmd{margin:28px 0 10px}
+.sc .shell.cmd{margin:-10px 0 22px}
 .sc .shell.cmd>span{white-space:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
 .sc .shell .tip{color:var(--accent);text-shadow:0 0 6px var(--accent-glow)}
 .sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:18px 0 22px;text-shadow:0 0 14px var(--glow)}
@@ -194,7 +194,7 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .totop:hover{background:var(--accent);color:var(--bg);text-shadow:none}
 .sc .totop[hidden]{display:none}
 .sc .watching{margin-bottom:28px}
-.sc .shell .right{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sc .shell .right{position:relative;display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:flex-end}
 .sc .follow{position:relative}
 .sc .follow summary{list-style:none;cursor:pointer;color:var(--accent);border:1px solid var(--accent);padding:6px 10px;min-height:32px;display:flex;align-items:center;letter-spacing:.06em;text-shadow:0 0 6px var(--accent-glow)}
 .sc .follow summary::-webkit-details-marker{display:none}
@@ -203,3 +203,10 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .follow .menu a{color:var(--fg);text-decoration:none;padding:12px 14px;border-top:1px dashed var(--line);white-space:nowrap}
 .sc .follow .menu a:first-child{border-top:0}
 .sc .follow .menu a:hover{background:var(--accent-soft);color:var(--accent)}
+.sc .follow.safe{position:static}
+.sc .follow .panel{position:absolute;right:0;top:calc(100% + 4px);z-index:22;width:min(460px,calc(100vw - 32px));box-sizing:border-box;padding:4px 16px;background:var(--bg);border:1px solid var(--accent);color:var(--fg);font-size:13px;line-height:1.55;text-align:left}
+.sc .follow .panel p{margin:12px 0}
+.sc .follow .panel b{color:var(--accent);font-weight:500}
+.sc .follow .panel blockquote{margin:14px 0;padding:10px 12px;border-left:2px solid var(--accent);background:var(--soft);font-style:italic}
+.sc .follow .panel cite{display:block;margin-top:8px;font-style:normal;color:var(--muted);font-size:12px}
+.sc .follow .panel a{color:var(--fg);border-bottom:1px dotted var(--muted);text-decoration:none}

@@ -71,6 +71,8 @@ their own above it, hidden while there are none.
       for (; drawn < Math.min(target, order.length); drawn++) list.insertAdjacentHTML("beforeend", line(order[drawn]));
       end.hidden = drawn >= order.length;
     }).observe(end);
+    const menus = document.querySelectorAll(".shell details");   // one of the head's menus open at a time
+    for (const menu of menus) menu.addEventListener("toggle", () => { if (menu.open) for (const other of menus) if (other !== menu) other.open = false; });
     const top = document.getElementById("totop");
     const lift = () => { top.hidden = window.scrollY < 600; };       // back to the top: shown once the page is scrolled well down
     window.addEventListener("scroll", lift, { passive: true });
