@@ -48,10 +48,10 @@ their own above it, hidden while there are none.
                                    : '<span class="t">—</span>');
     const line = (row) => {
       const btc = row.sats == null ? "" : amount(row.sats);
-      return `<li${row.mempool ? ' class="mempool"' : ""}><b class="val">${btc}</b><span class="out mono">${row.key}</span>`
-        + (row.made ? `<span class="t">dormant since ${day(row.made)}</span>` : '<span class="t">—</span>') + when("moved", row.moved)
-        + `<a class="tx" href="${data.explorer}${row.tx}" target="_blank" rel="noopener">${row.tx.slice(0, 12)}…</a>`
-        + "<i></i></li>";
+      return `<li${row.mempool ? ' class="mempool"' : ""}><b class="val">${btc}</b>`
+        + (row.made ? `<span class="t">dormant since ${day(row.made)}</span>` : '<span class="t">—</span>')
+        + `<span class="m">${when("moved", row.moved)}<a class="go" href="${data.explorer}${row.tx}" target="_blank" rel="noopener"`
+        + ` title="The spending transaction on mempool.space" aria-label="The spending transaction on mempool.space">↗</a></span></li>`;
     };
 
     function render() {                 // the mempool in its box, the rest the latest moved first: drawn again as far as it was drawn

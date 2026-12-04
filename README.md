@@ -270,10 +270,10 @@ Beside the chain tip, a "[ FOLLOW ME ]" button opens two links: Twitter
 bottom right corner takes it back to the top.
 
 **The home page.** One line per first spend, the latest first: what the
-output was worth, the output, the day it was created ("dormant since
-16 Dec 2009", UTC), how long ago it was moved in round words ("moved 2
-hours ago", said again as the page stays open), and a link to the
-spending transaction on mempool.space. A spend still in
+output was worth, the day it was created ("dormant since 16 Dec 2009",
+UTC), and how long ago it was moved in round words ("moved 2 hours ago",
+said again as the page stays open), followed by a small "↗" linking to
+the spending transaction on mempool.space. No transaction ids are shown. A spend still in
 the mempool is not in the list: it is in a box of its own above it,
 headed "Unconfirmed" and hidden while there are none, and its "moved" is
 when the spend was first seen. Once it is in a block it leaves the box
