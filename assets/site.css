@@ -207,9 +207,6 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .follow .panel{position:absolute;right:0;top:calc(100% + 4px);z-index:22;width:min(460px,calc(100vw - 32px));box-sizing:border-box;padding:4px 16px;background:var(--bg);border:1px solid var(--accent);color:var(--fg);font-size:13px;line-height:1.55;text-align:left}
 .sc .follow .panel p{margin:12px 0}
 .sc .follow .panel b{color:var(--accent);font-weight:500}
-.sc .follow .panel blockquote{margin:14px 0;padding:10px 12px;border-left:2px solid var(--accent);background:var(--soft);font-style:italic}
-.sc .follow .panel cite{display:block;margin-top:8px;font-style:normal;color:var(--muted);font-size:12px}
-.sc .follow .panel a{color:var(--fg);border-bottom:1px dotted var(--muted);text-decoration:none}
 .sc .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 24px;margin-top:28px}
 .sc .head h1.hero{margin:0 0 22px}
 .sc .head .shell.top{margin:0;flex:none}

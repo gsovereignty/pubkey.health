@@ -270,8 +270,7 @@ Beside the chain tip, an "[ AM I SAFE? ]" button opens a short note:
 coins are exposed once their public key is on the chain (paid straight
 to a key, or left on an address already spent from), covered while only
 a hash of the key is known, and the advice is a new address for every
-payment, with Satoshi's own line from the white paper (section 10,
-Privacy): "a new key pair should be used for each transaction". Only one
+payment. Only one
 of the head's menus is open at a time. A "[ FOLLOW ME ]" button opens two links: Twitter
 (x.com/gsovereigntyg) and nostr (primal.net/gsovereignty). Once the page is scrolled well down, a "[ ↑ TOP ]" button in the
 bottom right corner takes it back to the top.
