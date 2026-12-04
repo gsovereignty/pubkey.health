@@ -17,6 +17,18 @@ their own above it, hidden while there are none.
     const MINUTE = 60, HOUR = 3600, DAY = 86400, MONTH = 365.25 * DAY / 12, YEAR = 365.25 * DAY;
     const list = document.getElementById("spends"), end = document.getElementById("more");
     const box = document.getElementById("pending"), waiting = document.getElementById("unconfirmed");
+    const cells = [...document.querySelectorAll("#moved [data-window]")];
+    const amount = (sats) => `${(sats / 1e8).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BTC`;
+
+    function totals() {                 // the value moved in the last day, week, month and year: in the mempool or in a block, by when it was moved
+      const now = Date.now() / 1000;
+      for (const cell of cells) {
+        let sats = 0, count = 0;
+        for (const row of rows.values()) if (row.moved >= now - cell.dataset.window) { sats += row.sats || 0; count++; }
+        cell.querySelector("b").textContent = amount(sats);
+        cell.querySelector("small").textContent = `${count.toLocaleString("en-US")} output${count === 1 ? "" : "s"}`;
+      }
+    }
     const rows = new Map();              // output → { made, moved, sats, key, tx, mempool }
     let order = [], drawn = 0, target = FIRST;
 
@@ -33,7 +45,7 @@ their own above it, hidden while there are none.
     const when = (word, at) => (at ? `<span class="t" data-at="${at}" data-word="${word}">${word} ${ago(Date.now() / 1000 - at)}</span>`
                                    : '<span class="t">—</span>');
     const line = (row) => {
-      const btc = row.sats == null ? "" : `${(row.sats / 1e8).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BTC`;
+      const btc = row.sats == null ? "" : amount(row.sats);
       return `<li${row.mempool ? ' class="mempool"' : ""}><b class="val">${btc}</b><span class="out mono">${row.key}</span>`
         + when("created", row.made) + when("moved", row.moved)
         + `<a class="tx" href="${data.explorer}${row.tx}" target="_blank" rel="noopener">${row.tx.slice(0, 12)}…</a>`
@@ -49,6 +61,7 @@ their own above it, hidden while there are none.
       list.innerHTML = "";
       for (drawn = 0; drawn < Math.min(target, order.length); drawn++) list.insertAdjacentHTML("beforeend", line(order[drawn]));
       end.hidden = drawn >= order.length;
+      totals();
     }
     new IntersectionObserver(() => {    // the end of the lines comes into view: the next thousand
       if (drawn >= order.length) return;
@@ -59,6 +72,7 @@ their own above it, hidden while there are none.
     setInterval(() => {                 // the lines say how long ago: said again as time passes
       const now = Date.now() / 1000;
       for (const cell of document.querySelectorAll(".spends [data-at]")) cell.textContent = `${cell.dataset.word} ${ago(now - cell.dataset.at)}`;
+      totals();
     }, 60000);
 
     // what the page's own watching finds, and how far it has got

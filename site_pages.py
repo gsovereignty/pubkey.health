@@ -63,10 +63,19 @@ def spends(data, rows, watch=""):
     lines, and live.js adds what it finds. Spends still in the mempool go in a
     box of their own above the list, hidden while there are none.
     """
-    body = """<section class="pending" id="pending" hidden><h2>Unconfirmed</h2><ul class="spends" id="unconfirmed"></ul></section>
+    tip = f'<span class="tip">[ TIP {data["tip"]:,} ]</span>' if data.get("tip") else ""
+    windows = "".join(f'<div class="cell" data-window="{seconds}"><span>// MOVED_{name}</span><b>— BTC</b><small>&nbsp;</small></div>'
+                      for name, seconds in (("24H", 86400), ("7D", 7 * 86400), ("30D", 30 * 86400), ("1Y", 365 * 86400)))
+    body = f"""<div class="shell"><span>$ follow --script p2pk --created-before 2011-01-01 --unspent-at-block 100410 --until first-spend</span>{tip}</div>
+<div class="armor">-----BEGIN SLEEPING COIN LOG-----</div>
+<h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING<span class="cursor">_</span></h1>
+<p class="lede">Every pay-to-pubkey output mined before 2011 and still unspent after block 100,410, followed until it is first spent. No addresses. No intermediaries. Just keys.</p>
+<div class="moved" id="moved">{windows}</div>
+<section class="pending" id="pending" hidden><h2>Unconfirmed</h2><ul class="spends" id="unconfirmed"></ul></section>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>
-<p class="watching" id="watching" hidden></p>"""
+<p class="watching" id="watching" hidden></p>
+<div class="armor">-----END SLEEPING COIN LOG-----</div>"""
     tail = f'<script type="application/json" id="lines">{rows}</script>'
     if watch:
         tail += f'<script type="application/octet-stream" id="watch">{watch}</script>'

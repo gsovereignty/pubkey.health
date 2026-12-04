@@ -252,6 +252,17 @@ green phosphor on black with amber values and a slight glow; in the
 light, green ink on paper with brown values and no glow. The cursor
 stops blinking when the system asks for reduced motion.
 
+**The home page's head.** A shell line saying what the site follows
+(`$ follow --script p2pk --created-before 2011-01-01 --unspent-at-block
+100410 --until first-spend`) with the chain tip on record, written in at
+build time; the heading "> GENESIS-ERA COINS > ARE MOVING" between
+PGP-style armor lines; a line on what is followed; and four boxes with
+the value moved in the last 24 hours, 7 days, 30 days and 365 days, each
+with its count of outputs. `spends.js` works those out in the browser
+from the lines the page carries and what its own watching adds, by when
+each output was moved (a spend in the mempool counts from when it was
+seen), and works them out again each minute and on each change.
+
 **The home page.** One line per first spend, the latest first: what the
 output was worth, the output, how long ago it was created, how long ago
 it was moved, and a link to the spending transaction on mempool.space.

@@ -268,7 +268,7 @@ def build(starting, tracker, site, indexer=None):
     here = Path(__file__).resolve().parent / "assets"
     blob, data["watch"] = watchlist(rows, live["said"])
     lines = json.dumps(spend_list(rows, live), separators=(",", ":"))
-    files = {"index.html": site_pages.spends({"explorer": EXPLORER, "watch": data["watch"], "servers": SERVERS}, lines, blob),
+    files = {"index.html": site_pages.spends({"explorer": EXPLORER, "watch": data["watch"], "servers": SERVERS, "tip": data["tracker"]["chain_tip"]}, lines, blob),
              "years.html": site_pages.years(data), "flow.html": site_pages.flow(data), "about.html": site_pages.about(dict(data, servers=SERVERS)),
              "outputs.html": site_pages.outputs(dict(data, outputs=listing(rows)))}
     files.update({f"assets/{name}": (here / name).read_text()
