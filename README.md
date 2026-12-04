@@ -256,8 +256,9 @@ stops blinking when the system asks for reduced motion.
 
 **The home page's head.** The home page has no header and no menus: the
 other pages keep theirs, and are reached from there by their addresses.
-It opens on the chain tip on record, written in at build time, at the
-top right; then the heading "> GENESIS-ERA COINS > ARE MOVING TO SAFETY";
+It opens on the heading "> GENESIS-ERA COINS > ARE MOVING TO SAFETY",
+level with the chain tip on record (written in at build time) and the
+buttons at the top right (on a phone those sit above the heading);
 directly below it a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
 utxo-filter --since genesis --until 2011-01-01 --script p2pk`, kept on one
 line (it scrolls sideways on a phone rather than breaking); and four boxes with the value moved in

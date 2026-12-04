@@ -81,8 +81,7 @@ def spends(data, rows, watch=""):
             'from being linked to a common owner.&rdquo;<cite>&mdash; Satoshi Nakamoto, '
             '<a href="https://bitcoin.org/bitcoin.pdf" target="_blank" rel="noopener">Bitcoin: A Peer-to-Peer Electronic Cash System</a>, '
             '&sect;10 Privacy, 2008</cite></blockquote></div></details>')
-    body = f"""<div class="shell top"><span class="right">{tip}{safe}{follow}</span></div>
-<h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1>
+    body = f"""<div class="head"><h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1><div class="shell top"><span class="right">{tip}{safe}{follow}</span></div></div>
 <div class="shell cmd"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span></div>
 <div class="moved" id="moved">{windows}</div>
 <section class="pending" id="pending" hidden><h2>Mempool</h2><ul class="spends" id="unconfirmed"></ul></section>
