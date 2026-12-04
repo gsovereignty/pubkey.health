@@ -68,15 +68,14 @@ def spends(data, rows, watch=""):
     tip = f'<span class="tip">[ TIP {data["tip"]:,} ]</span>' if data.get("tip") else ""
     windows = "".join(f'<div class="cell" data-window="{seconds}"><span>// MOVED_{name}</span><b>— BTC</b><small>&nbsp;</small></div>'
                       for name, seconds in (("24H", 86400), ("7D", 7 * 86400), ("30D", 30 * 86400), ("1Y", 365 * 86400)))
-    body = f"""<div class="shell"><span>s@15171031~$ tail -f /var/log/utxo/p2pk.log | grep --line-buffered -E 'created=(2009|2010)'</span>{tip}</div>
-<div class="armor">-----BEGIN DORMANT COIN LOG-----</div>
+    body = f"""<div class="shell"><span>s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk</span>{tip}</div>
 <h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1>
 <div class="moved" id="moved">{windows}</div>
 <section class="pending" id="pending" hidden><h2>Unconfirmed</h2><ul class="spends" id="unconfirmed"></ul></section>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>
 <p class="watching" id="watching" hidden></p>
-<div class="armor">-----END DORMANT COIN LOG-----</div>"""
+<a class="totop" id="totop" href="#" aria-label="Back to top" hidden>[ ↑ TOP ]</a>"""
     tail = f'<script type="application/json" id="lines">{rows}</script>'
     if watch:
         tail += f'<script type="application/octet-stream" id="watch">{watch}</script>'

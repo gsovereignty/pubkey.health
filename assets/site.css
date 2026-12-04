@@ -166,19 +166,17 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .pending h2::before{content:"[ "}
 .sc .pending h2::after{content:" ]"}
 
-/* the home page's head: a shell line, armor, the heading, and the value moved */
+/* the home page's head: a shell line, the heading, and the value moved; a way back to the top */
 .sc .shell{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 18px;color:var(--muted);font-size:12px;margin:28px 0 0}
 .sc .shell>span:first-child{white-space:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
 .sc .shell .tip{color:var(--accent);text-shadow:0 0 6px var(--accent-glow)}
-.sc .armor{color:var(--muted);font-size:12px;letter-spacing:.08em;margin:18px 0 0}
-.sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:10px 0 22px;text-shadow:0 0 14px var(--glow)}
+.sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:18px 0 22px;text-shadow:0 0 14px var(--glow)}
 .sc h1.hero::before{content:none}
 .sc .moved{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);margin:0 0 22px}
 .sc .moved .cell{padding:12px 16px;border-left:1px dashed var(--line);display:flex;flex-direction:column;gap:2px;min-width:0}
 .sc .moved .cell:first-child{border-left:0}
 .sc .moved span,.sc .moved small{color:var(--muted);font-size:12px}
 .sc .moved b{font-size:24px;font-weight:700;color:var(--accent);text-shadow:0 0 8px var(--accent-glow);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sc .wrap>.armor:last-child{margin-bottom:28px}
 @media (max-width:760px){
 .sc h1.hero{font-size:20px}
 .sc .moved{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -187,3 +185,7 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .moved b{font-size:16px}
 .sc .moved .cell{padding:10px 10px}
 }
+.sc .totop{position:fixed;right:20px;bottom:20px;z-index:21;padding:10px 14px;min-height:44px;background:var(--bg);color:var(--accent);border:1px solid var(--accent);text-decoration:none;font-size:12px;letter-spacing:.08em;text-shadow:0 0 6px var(--accent-glow)}
+.sc .totop:hover{background:var(--accent);color:var(--bg);text-shadow:none}
+.sc .totop[hidden]{display:none}
+.sc .watching{margin-bottom:28px}

@@ -69,6 +69,10 @@ their own above it, hidden while there are none.
       for (; drawn < Math.min(target, order.length); drawn++) list.insertAdjacentHTML("beforeend", line(order[drawn]));
       end.hidden = drawn >= order.length;
     }).observe(end);
+    const top = document.getElementById("totop");
+    const lift = () => { top.hidden = window.scrollY < 600; };       // back to the top: shown once the page is scrolled well down
+    window.addEventListener("scroll", lift, { passive: true });
+    lift();
     setInterval(() => {                 // the lines say how long ago: said again as time passes
       const now = Date.now() / 1000;
       for (const cell of document.querySelectorAll(".spends [data-at]")) cell.textContent = `${cell.dataset.word} ${ago(now - cell.dataset.at)}`;

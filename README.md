@@ -256,16 +256,17 @@ stops blinking when the system asks for reduced motion.
 
 **The home page's head.** The home page has no header and no menus: the
 other pages keep theirs, and are reached from there by their addresses.
-It opens on a shell line, `s@15171031~$ tail -f /var/log/utxo/p2pk.log |
-grep --line-buffered -E 'created=(2009|2010)'`, kept on one line (it
-scrolls sideways on a phone rather than breaking), with the chain tip on
-record written in at build time; then the heading "> GENESIS-ERA COINS >
-ARE MOVING TO SAFETY" between PGP-style armor lines ("DORMANT COIN LOG");
-and four boxes with the value moved in the last 24 hours, 7 days, 30 days
-and 365 days, each with its count of outputs. `spends.js` works those out
+It opens on a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
+utxo-filter --since genesis --until 2011-01-01 --script p2pk`, kept on one
+line (it scrolls sideways on a phone rather than breaking), with the chain
+tip on record written in at build time; then the heading "> GENESIS-ERA
+COINS > ARE MOVING TO SAFETY"; and four boxes with the value moved in
+the last 24 hours, 7 days, 30 days and 365 days, each with its count of outputs. `spends.js` works those out
 in the browser from the lines the page carries and what its own watching
 adds, by when each output was moved (a spend in the mempool counts from
 when it was seen), and works them out again each minute and on each change.
+Once the page is scrolled well down, a "[ ↑ TOP ]" button in the
+bottom right corner takes it back to the top.
 
 **The home page.** One line per first spend, the latest first: what the
 output was worth, the output, how long ago it was created, how long ago
