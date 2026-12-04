@@ -393,6 +393,41 @@ work, so that the four checks are exercised for real. The tests, each one
   own, and only the pages that changed; the home page carries what it
   watches, with a status for every output not known spent.
 
+## Counting visitors
+
+`assets/visit.js`, loaded on every page, counts browsers on nostr. The
+first time a browser opens the site it makes a random secp256k1 key and
+keeps it in localStorage, with a copy in IndexedDB; each restores the
+other if one is cleared, and the page asks the browser to keep its
+storage (`navigator.storage.persist()`, which the browser may refuse).
+Clearing all site data, a private window, or Safari's seven-day limit on
+script-written storage still gives a new key: the browser is then
+counted again as new.
+
+Once a day (UTC) the page signs an event with that key and sends it to
+nos.lol, relay.primal.net and nostr.mom: kind 30078 (NIP-78, application
+data), empty content, tags `["d", "pubkey.health:visit:YYYY-MM-DD"]` and
+`["t", "pubkey-health-visit"]`. Being addressable, the relays keep one
+event per key and day however often it is sent; the page also notes the
+day it last sent and sends nothing more that day. Nothing about the
+visitor is in the event, and no address is asked of any service; the
+relays do see the address each connection comes from, which the About
+page says.
+
+To see the visits, subscribe on any of those relays to:
+
+```json
+["REQ", "visits", {"kinds": [30078], "#t": ["pubkey-health-visit"]}]
+```
+
+Each distinct `pubkey` is a browser, each event a day it came. The
+signing is BIP-340 Schnorr written out in the file, with SHA-256 from the
+browser's `crypto.subtle`, so nothing is loaded for it; it gives the
+signatures of BIP-340's own test vectors. Opened on 127.0.0.1 or
+localhost the page sends nothing unless `?count=on` is in its address;
+`?count=off` stops it anywhere. The events are public: anyone can count
+them, or send events with the same tag.
+
 ## Caveats
 
 - A spend proves the keys moved, not who moved them.

@@ -272,7 +272,7 @@ def build(starting, tracker, site, indexer=None):
              "years.html": site_pages.years(data), "flow.html": site_pages.flow(data), "about.html": site_pages.about(dict(data, servers=SERVERS)),
              "outputs.html": site_pages.outputs(dict(data, outputs=listing(rows)))}
     files.update({f"assets/{name}": (here / name).read_text()
-                  for name in ("site.css", "site.js", "spends.js", "home.js", "flow.js", "outputs.js", "live.js")})
+                  for name in ("site.css", "site.js", "visit.js", "spends.js", "home.js", "flow.js", "outputs.js", "live.js")})
     top = len(files)                     # the pages and the assets, before one page per address
     by_address = defaultdict(list)
     for r in rows:
