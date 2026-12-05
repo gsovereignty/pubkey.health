@@ -400,8 +400,8 @@ smaller, and no connection made). Every message is a reply to one note
 no box): kind 1 with an `e` tag naming the note as its root and a `p` tag
 naming its author, so the conversation can also be read, and answered,
 under the note in any nostr client. The box asks the same seven relays as
-the spend events for the replies (the last 300) and the note itself, keeps
-the subscription open, and reads writers' names from their profiles
+the spend events for the replies (the last 300; the note itself is not
+shown), keeps the subscription open, and reads writers' names from their profiles
 (kind 0). Writing makes a key in the browser the first time (kept in
 localStorage as `pubkey-health.troll`, not the visit key), signs with
 `visit.js`'s BIP-340, and publishes a name given in the box as that key's

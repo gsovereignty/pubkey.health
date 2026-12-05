@@ -1,8 +1,8 @@
 /* The trollbox: a chat in a box in the corner, on nostr, on screens wide and tall enough for it.
 
 Every message is a reply to one note (NOTE, by AUTHOR): kind 1, with an `e` tag naming the note as its root and a `p` tag naming its author, so the
-whole conversation can also be read, and answered, under that note in any nostr client. The box asks a few public relays for the replies, keeps the
-subscription open for new ones, and shows the note itself at the top. A name given in the box is published as the key's profile (kind 0, NIP-01),
+whole conversation can also be read, and answered, under that note in any nostr client. The box asks a few public relays for the replies and keeps
+the subscription open for new ones; the note itself is not shown, only what answers it. A name given in the box is published as the key's profile (kind 0, NIP-01),
 and the names of those who write are read from theirs.
 
 Writing needs a key: one is made in this browser the first time something is sent, kept in its own storage, and used for nothing else (not the
@@ -18,8 +18,8 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
 (() => {
   "use strict";
   // the note everything replies to: its id and its author (hex). Empty, and there is no box.
-  const SITE_NOTE = "";
-  const SITE_AUTHOR = "";
+  const SITE_NOTE = "124a8ee437908e843115681ad62d8c8dc701b3ad4a10e59cffe3da1d438d969d";     // note1zf9gaephjz8ggvg4dqddvtvv3hrsrvadfggwt88lu0dp6sudj6wsrczjet
+  const SITE_AUTHOR = "d91191e30e00444b942c0e82cad470b32af171764c2275bee0bd99377efd4075";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.snort.social", "wss://offchain.pub",
                   "wss://nostr.bitcoiner.social", "wss://nostr.data.haus"];
   const STORE = "pubkey-health.troll", OPEN = "pubkey-health.troll-open";
@@ -78,7 +78,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
 
     // what is kept: messages by id, names by key, this browser's key and name
     const messages = new Map(), names = new Map(), asked = new Set();
-    let me = null, root = null, lastSent = 0, unseen = 0;
+    let me = null, lastSent = 0, unseen = 0;
     const loadedAt = Math.floor(Date.now() / 1000);
     try { me = JSON.parse(localStorage.getItem(STORE) || "null"); } catch { me = null; }
     if (me && !/^[0-9a-f]{64}$/.test(me.key || "")) me = null;
@@ -89,11 +89,6 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     function render() {
       const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
       log.textContent = "";
-      if (root) {
-        const li = el("li", "troll-root");
-        li.append(el("b", null, who(root.pubkey)), el("span", null, root.content));
-        log.appendChild(li);
-      }
       const shown = [...messages.values()].sort((a, b) => a.created_at - b.created_at).slice(-KEEP);
       for (const m of shown) {
         const li = el("li", me && m.pubkey === me.pub ? "mine" : "");
@@ -115,7 +110,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
       r.socket = socket;
       socket.onopen = () => {
         r.up = true;
-        socket.send(JSON.stringify(["REQ", "troll", { kinds: [1], "#e": [NOTE], limit: KEEP }, { ids: [NOTE] }]));
+        socket.send(JSON.stringify(["REQ", "troll", { kinds: [1], "#e": [NOTE], limit: KEEP }]));
         if (names.size || asked.size) socket.send(JSON.stringify(["REQ", "names", { kinds: [0], authors: [...asked] }]));
         status();
       };
@@ -147,8 +142,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
         return;
       }
       if (e.kind !== 1) return;
-      if (e.id === NOTE) { root = e; wantName(e.pubkey); return render(); }
-      if (!e.tags.some((t) => t[0] === "e" && t[1] === NOTE)) return;
+      if (e.id === NOTE || !e.tags.some((t) => t[0] === "e" && t[1] === NOTE)) return;
       messages.set(e.id, { id: e.id, pubkey: e.pubkey, created_at: e.created_at, content: e.content.slice(0, 1000) });
       if (!open && e.created_at > loadedAt) unseen++;
       wantName(e.pubkey);
