@@ -101,12 +101,16 @@ class Line:
             self.state, opened = "watching", time.time()
             log.info("%s: watching %d scripts (%s)", name, self.done, feed.version)
             self.t.compared()
+            failed = None
             try:
                 self.idle()
+            except (ConnectionError, OSError, ElectrumError) as e:     # a ping unanswered, a subscription refused: the line, not this thread
+                failed = e
             finally:
-                lost = feed.down is not None and self.t.running       # stopped on purpose is not a line lost
+                lost = (feed.down is not None or failed is not None) and self.t.running     # stopped on purpose is not a line lost
                 if lost:
-                    log.warning("%s: the line is lost after %d s (%s); opening it again in %d s", name, time.time() - opened, feed.down, self.t.retry)
+                    log.warning("%s: the line is lost after %d s (%s); opening it again in %d s", name, time.time() - opened,
+                                feed.down or failed, self.t.retry)
                 feed.drop("done with this line")
                 self.feed, self.state = None, "waiting"
             if lost:

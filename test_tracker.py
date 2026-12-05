@@ -367,6 +367,24 @@ def test_dropped_line(tmp):
     assert [line.server for line in t.lines] == [c.name, b.name] and not rig.events()
 
 
+def test_silent_line(tmp):
+    """A server that stops answering, so that a ping on a standing line goes unanswered, costs the line and not the thread that holds it: the line
+    is opened again, and watches as before."""
+    rig = Rig(tmp)
+    a, b, c = rig.serve({}, {}, {})
+    t = rig.tracker()
+    rig.run(t)
+    rig.watching(t)
+    line, was = t.lines[0], t.lines[0].feed
+    a.config["silent"] = True
+    eventually(lambda: line.feed is not was, "the silent line given up")
+    a.config["silent"] = False
+    eventually(lambda: line.state == "watching" and line.feed not in (None, was), "the line watching again")
+    rig.spend(rig.outputs[0])
+    rig.world.push_status(rig.script_of(rig.outputs[0]))
+    eventually(lambda: rig.events("mempool"), "the mempool event, heard after the silence")
+
+
 def test_left_alone(tmp):
     """A server that asks to be left alone is left out for hours, its line is held by another server, and nothing more is asked of it."""
     rig = Rig(tmp)
@@ -620,7 +638,7 @@ def main():
         tests.append((f"header that {words} the one before it" if fault is broken else "header short of its target",
                       lambda tmp, fault=fault, words=words: test_bad_header(tmp, fault, words)))
     tests += [("change", test_change), ("wrong merkle", test_wrong_merkle), ("reorganisation", test_reorg),
-              ("missed while down", test_missed_while_down), ("quiet line", test_quiet_line), ("dropped line", test_dropped_line),
+              ("missed while down", test_missed_while_down), ("quiet line", test_quiet_line), ("dropped line", test_dropped_line), ("silent line", test_silent_line),
               ("left alone", test_left_alone),
               ("disagreement", test_disagree), ("expired", test_expired), ("replaced in the mempool", test_replaced),
               ("re-check", test_recheck), ("a re-check that stops", test_recheck_stops), ("mined without a word", test_mined_without_a_word),

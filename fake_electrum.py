@@ -210,6 +210,8 @@ class FakeElectrum(socketserver.BaseRequestHandler):
                         return
                     replies = [dict(jsonrpc="2.0", id=r["id"], **self.answer(r["method"], r["params"])) for r in items]
                     server.asked.extend((r["method"], tuple(str(p) for p in r["params"])) for r in items)
+                if server.config.get("silent"):  # a server that has stopped answering, with the line still open
+                    continue
                 self.send(replies if many else replies[0])
                 if server.config.get("drop"):
                     return
