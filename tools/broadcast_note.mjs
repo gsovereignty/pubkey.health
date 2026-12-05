@@ -17,6 +17,7 @@ Notes are sent exactly as they were signed: no key is needed. Each run goes thro
 
   node tools/broadcast_note.mjs                     # newest top-level note of the default author
   node tools/broadcast_note.mjs <npub|hex>          # newest top-level note of that author
+  node tools/broadcast_note.mjs --last 10           # the 10 newest top-level notes (--replies to count replies too)
   node tools/broadcast_note.mjs --days 30           # every note (replies included) of the last 30 days
   node tools/broadcast_note.mjs --id <note1|nevent|hex> [--id ...]
   options: --replies (a reply may be the newest note)  --min-users N (2)  --lists N (relay lists per seed, 500)
@@ -113,6 +114,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i], next = () => argv[++i];
   if (a === "--id") noteIds.push(decodeId(next()));
   else if (a === "--days") opt.days = +next();
+  else if (a === "--last") opt.last = +next();
   else if (a === "--replies") opt.replies = true;
   else if (a === "--min-users") opt.minUsers = +next();
   else if (a === "--lists") opt.lists = +next();
@@ -314,8 +316,12 @@ async function main() {
   let notes;
   if (noteIds.length) notes = (await queryAll({ ids: noteIds })).filter(validId);
   else if (opt.days) notes = (await queryPaged({ kinds: [1], authors: [author], since: Math.floor(now / 1000) - opt.days * 86400 })).filter(validId);
-  else notes = (await queryAll({ kinds: [1], authors: [author], limit: 20 })).filter(validId)
-    .filter((e) => opt.replies || !e.tags.some((t) => t[0] === "e")).sort((a, b) => b.created_at - a.created_at).slice(0, 1);
+  else {
+    const n = opt.last || 1, wanted = (e) => opt.replies || !e.tags.some((t) => t[0] === "e");
+    notes = (await queryPaged({ kinds: [1], authors: [author], limit: Math.max(20, n * 10) }, SEEDS, n > 1 ? 3 : 1)).filter(validId)
+      .filter(wanted).sort((a, b) => b.created_at - a.created_at);
+    notes = [...new Map(notes.map((e) => [e.id, e])).values()].slice(0, n);
+  }
   notes = [...new Map(notes.map((e) => [e.id, e])).values()].sort((a, b) => a.created_at - b.created_at);
   if (!notes.length) { log(C.r + "No notes found on the seed relays." + C.x); process.exit(1); }
   const pk = notes[0].pubkey, byId = new Map(notes.map((e) => [e.id, e]));
