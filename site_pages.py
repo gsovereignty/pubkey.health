@@ -80,11 +80,13 @@ def spends(data, rows, watch=""):
               '<a href="https://x.com/gsovereigntyg" target="_blank" rel="noopener">Twitter · @gsovereigntyg</a>'
               '<a href="https://primal.net/gsovereignty" target="_blank" rel="noopener">Nostr · gsovereignty</a></div></details>')
     safe = ('<details class="follow safe"><summary>[ AM I SAFE? ]</summary><div class="panel">'
-            '<p><b>Your coins are exposed if their public key is already on the chain:</b> coins paid straight to a key, '
-            'as every coin listed here was, and coins left on an address that has already been spent from, since a spend shows the key.</p>'
-            '<p><b>They are covered while only a hash of the key is known:</b> an address that has received but never sent. '
-            'Should public keys ever be broken (a large quantum computer is the threat usually named), exposed coins go first.</p>'
-            '<p><b>Use a new address for every payment, and never pay into one you have spent from.</b></p>'
+            '<p><b>Why it matters:</b> coins are protected by a secret key. Each secret key has a public key that goes with it. '
+            'Today nobody can work out the secret key from the public key, but a big enough quantum computer one day might. '
+            'Any coins whose public key is out in the open would be the first to go.</p>'
+            '<p><b>At risk:</b> coins on an address you have already sent from, because sending shows the public key to everyone. '
+            'Very old coins, like every one on this page, are at risk too: they were paid straight to a public key.</p>'
+            '<p><b>Safe for now:</b> an address that has received coins but never sent any. It only shows a scrambled fingerprint of the key, not the key itself.</p>'
+            '<p><b>What to do:</b> use a new address every time you get paid, and once you have sent from an address, stop using it.</p>'
             '</div></details>')
     words = "s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk".split()
     command = " ".join(f'<span class="w">{html.escape(word)}</span>' for word in words)   # each word whole: a phone breaks the line only between them
