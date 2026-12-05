@@ -70,7 +70,8 @@ def spends(data, rows, watch=""):
 
     `rows` is build_site.spend_list, as JSON, written last of all with what
     the page watches on its own (build_site.watchlist): spends.js draws the
-    lines, and live.js adds what it finds. Spends still in the mempool go in a
+    lines, and live.js adds what it finds. `rows` holds spends in a block only:
+    spends in the mempool come from the servers the page watches, and go in a
     box of their own above the list, hidden while there are none.
     """
     tip = f'<span class="tip">[ TIP {data["tip"]:,} ]</span>' if data.get("tip") else ""
@@ -118,7 +119,7 @@ def years(data):
 </section>
 <div class="cols">
   <section>
-    <h2><span>Latest first spends<small>{pending} in the mempool</small></span></h2>
+    <h2><span>Latest first spends<small>in a block</small></span></h2>
     <ul class="feed" id="latest"></ul>
   </section>
   <section>
@@ -127,7 +128,7 @@ def years(data):
   </section>
 </div>
 <p class="note warn" id="flagged" hidden></p>
-<footer>{footer}</footer>""".format(asof=day(data["asof"]["at"]), pending=data["totals"]["pending"], never=f"{data['totals']['unspent']:,}", footer=data["footer"])
+<footer>{footer}</footer>""".format(asof=day(data["asof"]["at"]), never=f"{data['totals']['unspent']:,}", footer=data["footer"])
     return page("Charts · Dormant coins", "", "Charts", data["chip"], body, data, "home.js")
 
 
@@ -139,10 +140,10 @@ def flow(data):
 </section>
 <section class="detail" id="detail" aria-live="polite"></section>
 <section>
-  <h2><span>Latest first spends<small>{pending} in the mempool</small></span></h2>
+  <h2><span>Latest first spends<small>in a block</small></span></h2>
   <ul class="feed" id="latest"></ul>
 </section>
-<footer>{footer}</footer>""".format(pending=data["totals"]["pending"], footer=data["footer"])
+<footer>{footer}</footer>""".format(footer=data["footer"])
     return page("Creation to spend · Dormant coins", "", "Creation to spend", data["chip"], body, data, "flow.js")
 
 
@@ -152,7 +153,7 @@ def outputs(data):
 <div class="controls">
   <input id="go" type="search" placeholder="An address, or how it begins" aria-label="Find an address" autocomplete="off" spellcheck="false">
   <label>Made in <select id="made"><option value="all">2009 or 2010</option><option value="2009">2009</option><option value="2010">2010</option></select></label>
-  <label>State <select id="state"><option value="all">any</option><option value="spent">spent</option><option value="unspent">never spent</option><option value="mempool">in the mempool</option><option value="flagged">flagged</option></select></label>
+  <label>State <select id="state"><option value="all">any</option><option value="spent">spent</option><option value="unspent">never spent</option><option value="flagged">flagged</option></select></label>
 </div>
 <div class="twrap"><table class="tbl"><thead><tr><th>Address</th><th class="r">BTC</th><th>Made in</th><th>First spent in</th></tr></thead><tbody id="rows"></tbody></table></div>
 <button class="more" id="more" type="button" hidden>More</button>
@@ -216,7 +217,7 @@ def outputs(data):
 <div class="controls">
   <input id="go" type="search" placeholder="An address, or how it begins" aria-label="Find an address" autocomplete="off" spellcheck="false">
   <label>Made in <select id="made"><option value="all">2009 or 2010</option><option value="2009">2009</option><option value="2010">2010</option></select></label>
-  <label>State <select id="state"><option value="all">any</option><option value="spent">spent</option><option value="unspent">never spent</option><option value="mempool">in the mempool</option><option value="flagged">flagged</option></select></label>
+  <label>State <select id="state"><option value="all">any</option><option value="spent">spent</option><option value="unspent">never spent</option><option value="flagged">flagged</option></select></label>
 </div>
 <div class="twrap"><table class="tbl"><thead><tr><th>Address</th><th class="r">BTC</th><th>Made in</th><th>First spent in</th></tr></thead><tbody id="rows"></tbody></table></div>
 <button class="more" id="more" type="button" hidden>More</button>

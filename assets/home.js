@@ -15,12 +15,9 @@
       `<div class="stat"><b>${nf(t.outputs)}</b><span>outputs tracked · ${btc(t.btc)} BTC</span></div>`
     + `<div class="stat"><b>${nf(t.spent)}</b><span>spent at least once · ${btc(t.spent_btc)} BTC</span></div>`
     + `<div class="stat"><b>${nf(t.unspent)}</b><span>never spent · ${btc(t.unspent_btc)} BTC</span></div>`
-    + `<div class="stat now"><b>${nf(data.today.n)}</b><span>first spends on ${data.today.label} · ${btc(data.today.btc)} BTC · ${t.pending} more in the mempool</span></div>`;
+    + `<div class="stat now"><b>${nf(data.today.n)}</b><span>first spends on ${data.today.label} · ${btc(data.today.btc)} BTC</span></div>`;
   const feed = document.getElementById("latest");
-  feed.innerHTML = data.pending.map((p) => `<li class="pending"><span class="date">mempool</span>`
-      + `<a href="${page(p)}" target="_blank" rel="noopener">${short(p[3], p[4])}</a><b class="val">${nf(p[2], 2)} BTC</b>`
-      + `<span class="dim">mined ${date(p[0])}, never spent until now · <a href="${tx(p[5])}" target="_blank" rel="noopener">${p[5].slice(0, 12)}…</a></span></li>`).join("")
-    + data.latest.slice(0, 8).map((l) => `<li><span class="date">${dayMonth(l[1])}</span>`
+  feed.innerHTML = data.latest.slice(0, 8).map((l) => `<li><span class="date">${dayMonth(l[1])}</span>`
       + `<a href="${page(l)}" target="_blank" rel="noopener">${short(l[3], l[4])}</a><b class="val">${nf(l[2], 2)} BTC</b>`
       + `<span class="dim">mined ${date(l[0])} · slept ${slept(l[0], l[1])} · <a href="${tx(l[5])}" target="_blank" rel="noopener">${l[5].slice(0, 12)}…</a></span></li>`).join("");
   document.getElementById("never").innerHTML = data.never.map((n) => `<li class="wide"><b class="val">${nf(n[0], 2)} BTC</b>`

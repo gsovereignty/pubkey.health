@@ -6,7 +6,7 @@
 
 The home page is the mockup's "Year panels" design (summary figures, first
 spends by year with an outputs/BTC switch, how long they slept, the latest
-first spends with those in the mempool, the largest never spent), the
+first spends, the largest never spent), the
 second view its "Creation to spend", and every address has a page. Every
 figure is worked out here and written into the pages: nothing is fetched
 when they are opened, and nothing needs a backend. The tracker calls
@@ -62,7 +62,7 @@ def load(starting, tracker, indexer=None):
     for row in rows.values():
         if row["status"] == "pending":
             row["status"] = "mempool"
-    live = {"events": 0, "confirmed": 0, "chain_tip": 0, "latest": 0, "said": {}, "mempool_at": {}, "as_of_at": int(meta.get("as_of_at") or 0)}
+    live = {"events": 0, "confirmed": 0, "chain_tip": 0, "latest": 0, "said": {}, "as_of_at": int(meta.get("as_of_at") or 0)}
     if tracker and Path(tracker).exists():
         db = sqlite3.connect(f"file:{tracker}?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
@@ -81,8 +81,6 @@ def load(starting, tracker, indexer=None):
                     "chain_tip": db.execute("SELECT max(height) FROM headers").fetchone()[0] or 0,
                     "latest": db.execute("SELECT max(at) FROM events").fetchone()[0] or 0,
                     "said": dict(db.execute("SELECT scripthash, status FROM says WHERE status IS NOT NULL ORDER BY at")),   # the latest said of each wins
-                    "mempool_at": {(t, v): at for t, v, at in db.execute(
-                        "SELECT txid, vout, max(at) FROM events WHERE kind='mempool' GROUP BY txid, vout")},   # when a spend in the mempool was seen
                     "as_of_at": int(meta.get("as_of_at") or 0)}
         finally:
             db.close()
@@ -95,6 +93,9 @@ def load(starting, tracker, indexer=None):
                     live["said"].setdefault(scripthash, status(json.loads(entries)))    # the tracker's word is the later one
         finally:
             db.close()
+    for row in rows.values():               # a spend in the mempool is not written into the site: the page asks the servers for it itself
+        if row["status"] == "mempool":
+            row.update(status="unspent", spend_txid=None, spend_height=None, spend_time=None, moving=True)
     return list(rows.values()), meta, live
 
 
@@ -124,7 +125,6 @@ def figures(rows, meta, live):
     """Everything the pages show, as the mockup's data had it, and what has changed since."""
     spent = [r for r in rows if r["status"] == "spent"]
     never = [r for r in rows if r["status"] == "unspent"]
-    pending = [r for r in rows if r["status"] == "mempool"]
     flagged = [r for r in rows if r["status"] == "flagged"]
     # ages are reckoned to this instant: the day the site is written (so they do not shift between one rebuild and the next),
     # or later still where the indexers were asked, or an event recorded, after the day began
@@ -170,7 +170,7 @@ def figures(rows, meta, live):
         "asof": {"block": block, "at": as_of},
         "chip": f"As of block {block:,} · {day(as_of)}" + (f" · {events:,} event{'' if events == 1 else 's'} since" if events else ""),
         "totals": {"outputs": len(rows), "btc": btc(rows), "spent": len(spent), "spent_btc": btc(spent), "unspent": len(never),
-                   "unspent_btc": btc(never), "pending": len(pending), "pending_btc": btc(pending), "flagged": len(flagged),
+                   "unspent_btc": btc(never), "flagged": len(flagged),
                    "rewards": sum(r["coinbase"] for r in rows),
                    "created2009": sum(time.gmtime(r["created_time"]).tm_year == MADE for r in rows),
                    "spent_at_start": at_start.get("spent", 0), "never_at_start": at_start.get("unspent", 0),
@@ -178,7 +178,7 @@ def figures(rows, meta, live):
         "today": {"n": len(todays), "btc": btc(todays), "label": f"{made.tm_mday} {MONTHS[made.tm_mon - 1]}"},
         "years": years, "lastYear": last, "sleep": buckets(slept), "ages": buckets(ages),
         "slots": max(SLOTS, max(ages, default=0) + 1),
-        "latest": newest(spent, 12), "pending": newest(pending, len(pending)),
+        "latest": newest(spent, 12),
         "never": [[r["value"] / 1e8, r["created_time"], r["created_height"], r["txid"], r["vout"], r["address"]]
                   for r in sorted(never, key=lambda r: (-r["value"], r["txid"]))[:8]],
         "cells": cells(rows), "months": 24, "neverRow": NEVER, "firstYear": FIRST, "firstMade": MADE,
@@ -197,34 +197,29 @@ def watchlist(rows, said):
     The page is whole in itself: for each it carries its script's hash, the
     transaction and output that made it, and the status the servers last
     gave the script (flag 1), so that a status other than that, on
-    subscribing or after, is a spend to look into. One the page shows as in
-    the mempool has flag 2 and is looked into whatever the servers say: by
-    now it may be in a block, replaced, or gone. What the tracker has
-    found since is baked in here by the next build, and is never asked for
+    subscribing or after, is a spend to look into. One the tracker last saw
+    spent in the mempool has flag 2 and is looked into whatever the servers
+    say: the site carries no spend in the mempool, so the page finds it
+    there itself, or in a block, or gone. What the tracker has found in a
+    block is baked in here by the next build, and is never asked for
     again. (the bytes in base64, how many, how many carry a status)
     """
-    live = sorted((r for r in rows if r["status"] in ("unspent", "mempool")),
-                  key=lambda r: (r["status"] != "mempool", -r["value"], r["txid"], r["vout"]))
+    live = sorted((r for r in rows if r["status"] == "unspent"),
+                  key=lambda r: (not r.get("moving"), -r["value"], r["txid"], r["vout"]))
     pack, known = bytearray(), 0
     for r in live:
         status = said.get(r["scripthash"])
         known += status is not None
-        pack += bytes.fromhex(r["scripthash"]) + bytes.fromhex(r["txid"]) + bytes([r["vout"], (2 if r["status"] == "mempool" else 1) if status else 0])
+        pack += bytes.fromhex(r["scripthash"]) + bytes.fromhex(r["txid"]) + bytes([r["vout"], (2 if r.get("moving") else 1) if status else 0])
         pack += bytes.fromhex(status)[:8] if status else bytes(8)
     return base64.b64encode(bytes(pack)).decode("ascii"), {"n": len(live), "known": known}
 
 
-def spend_list(rows, live):
-    """Every first spend for the home page, one to a line: when the output was made, when it was moved, its value, the output, the spending
-    transaction, and whether it is in the mempool still — those first, then the latest moved first. As lists, for JSON."""
-    out = []
-    for r in rows:
-        key = f'{r["txid"][:12]}:{r["vout"]}'
-        if r["status"] == "spent":
-            out.append([r["created_time"], r["spend_time"], r["value"], key, r["spend_txid"], 0])
-        elif r["status"] == "mempool":
-            out.append([r["created_time"], live["mempool_at"].get((r["txid"], r["vout"])) or live["as_of_at"], r["value"], key, r["spend_txid"], 1])
-    return sorted(out, key=lambda x: (x[5], x[1]), reverse=True)
+def spend_list(rows):
+    """Every first spend in a block for the home page, one to a line, the latest moved first: when the output was made, when it was moved, its
+    value, the output, the spending transaction. As lists, for JSON. Spends in the mempool are not here: the page's own watching finds them."""
+    out = [[r["created_time"], r["spend_time"], r["value"], f'{r["txid"][:12]}:{r["vout"]}', r["spend_txid"]] for r in rows if r["status"] == "spent"]
+    return sorted(out, key=lambda x: x[1], reverse=True)
 
 
 def listing(rows):
@@ -264,7 +259,7 @@ def build(starting, tracker, site, indexer=None):
     data = figures(rows, meta, live)
     here = Path(__file__).resolve().parent / "assets"
     blob, data["watch"] = watchlist(rows, live["said"])
-    lines = json.dumps(spend_list(rows, live), separators=(",", ":"))
+    lines = json.dumps(spend_list(rows), separators=(",", ":"))
     assets = {f"assets/{name}": (here / name).read_text()
               for name in ("site.css", "site.js", "visit.js", "spends.js", "home.js", "flow.js", "outputs.js", "live.js")}
     site_pages.VERSION.clear()           # each page names its assets with their hashes, so that a new build is never drawn with old ones
@@ -277,9 +272,9 @@ def build(starting, tracker, site, indexer=None):
     if old.is_dir():
         shutil.rmtree(old)
     written, same = write(site, files)
-    spent, never, pending = data["totals"]["spent"], data["totals"]["unspent"], data["totals"]["pending"]
-    log.info("the site: %d outputs, %d spent, %d never spent, %d in the mempool, %d flagged; %d files: %d written, %d already as they are, "
-             "in %.1f s", len(rows), spent, never, pending, data["totals"]["flagged"], len(files), written, same, time.time() - started)
+    spent, never, moving = data["totals"]["spent"], data["totals"]["unspent"], sum(1 for r in rows if r.get("moving"))
+    log.info("the site: %d outputs, %d spent, %d never spent (%d of them spent in the mempool, left to the page), %d flagged; %d files: %d written, "
+             "%d already as they are, in %.1f s", len(rows), spent, never, moving, data["totals"]["flagged"], len(files), written, same, time.time() - started)
     return len(files), written, same
 
 

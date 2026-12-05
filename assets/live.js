@@ -3,8 +3,9 @@
 The page is static and whole in itself. Last of all in it comes every output not known spent, each with its script's hash, the transaction and output that
 made it, and the status the servers last gave the script (build_site.watchlist). This subscribes them on public Electrum servers that a browser can speak
 to, two lines at a time to servers run by different people, and a status other than the one the page carries — on subscribing, or pushed afterwards — is
-a spend to look into: the history and the transaction are read, and the spend goes to the list on the page (spends.js), in the mempool first. An
-output the page carries as in the mempool is looked into whatever the servers say: it may be in a block, replaced, or gone by now.
+a spend to look into: the history and the transaction are read, and the spend goes to the list on the page (spends.js), in the mempool first. The
+page carries no spend in the mempool: spends there come from the servers alone. An output the tracker last saw spent in the mempool is looked into
+whatever the servers say: it may still be there, in a block, replaced, or gone by now.
 
 Nothing seen here is written anywhere. What the tracker finds is baked into the page by the next build, so that nobody asks for it again; until then, and
 without any tracker at all, this page finds it on its own. It asks about nothing else, a batch of twenty requests a second on a line at most, and a server
@@ -40,7 +41,7 @@ that refuses, or keeps failing, is left out.
     for (let at = 0; at + RECORD <= bytes.length && byHash.size < limit; at += RECORD) {
       const hash = hex(bytes.subarray(at, at + 32));
       const entry = { hash, txid: hex(bytes.subarray(at + 32, at + 64)), vout: bytes[at + 64], known: bytes[at + 65] >= 1,
-                      carried: bytes[at + 65] === 2,       // the page shows it as in the mempool: looked into whatever the servers say, once
+                      carried: bytes[at + 65] === 2,       // the tracker last saw it spent in the mempool: looked into whatever the servers say, once
                       status: hex(bytes.subarray(at + 66, at + RECORD)), lines: new Set(), due: 0 };
       if (!byHash.has(hash)) byHash.set(hash, []);
       byHash.get(hash).push(entry);
@@ -148,7 +149,7 @@ that refuses, or keeps failing, is left out.
         const was = this.said.get(hash);
         if (was === status) return;
         this.said.set(hash, status);
-        for (const entry of scripts) {                             // on subscribing: not what the page carries, or one carried as in the mempool; after: not what this line said
+        for (const entry of scripts) {                             // on subscribing: not what the page carries, or one last seen spent in the mempool; after: not what this line said
           if (pushed ? was !== undefined : entry.known && (entry.carried || status.slice(0, 16) !== entry.status)) change(entry, this);
         }
       }
@@ -231,7 +232,7 @@ that refuses, or keeps failing, is left out.
           if (typeof raw !== "string" || !spends(raw, entry.txid, entry.vout)) continue;
           return describe(addSpend(entry, item, line), history, line);
         }
-        if (entry.carried && show) show.gone(`${entry.txid.slice(0, 12)}:${entry.vout}`);   // carried as in the mempool, and nothing spends it now: not a spend
+        if (entry.carried && show) show.gone(`${entry.txid.slice(0, 12)}:${entry.vout}`);   // last seen spent in the mempool, and nothing spends it now: not a spend
         entry.carried = false;
       } catch { entry.due = Date.now() + DOWN; queue.push(entry); }   // could not be looked into now: again in half a minute
     };

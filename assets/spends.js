@@ -39,7 +39,7 @@ their own above it, hidden while there are none.
     const rows = new Map();              // output → { made, moved, sats, key, tx, mempool }
     let order = [], drawn = 0, target = FIRST;
 
-    for (const [made, moved, sats, key, tx, mempool] of carried) rows.set(key, { made, moved, sats, key, tx, mempool: mempool === 1 });
+    for (const [made, moved, sats, key, tx] of carried) rows.set(key, { made, moved, sats, key, tx, mempool: false });   // the page carries spends in a block only
 
     function ago(seconds) {             // "just now", "5 minutes ago", "3 hours ago", "2 days ago", "7 months ago", "17 years ago"
       const s = Math.max(0, seconds);
@@ -103,7 +103,7 @@ their own above it, hidden while there are none.
         let changed = false;
         for (const item of items) {
           const have = rows.get(item.key);
-          if (have) {                    // the page carries it as in the mempool: the same spend again is nothing new, in a block it is moved
+          if (have) {                    // seen in the mempool already: the same spend again is nothing new, in a block it is moved
             if (have.mempool && (item.mempool ? item.tx !== have.tx : true)) {
               Object.assign(have, item, { made: item.made || have.made, sats: item.sats ?? have.sats, mempool: item.mempool });
               changed = true;
@@ -115,7 +115,7 @@ their own above it, hidden while there are none.
         }
         if (changed) render();
       },
-      gone(key) {                       // the page carried it as in the mempool, and the servers no longer show a spend of it
+      gone(key) {                       // the tracker last saw it spent in the mempool, and the servers no longer show a spend of it
         if (rows.delete(key)) render();
       },
       state(text) {

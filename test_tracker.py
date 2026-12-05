@@ -12,6 +12,7 @@ any of it to happen. The starting file each test runs on is made from that
 world, with one output already spent from the start, which must never be
 asked about.
 """
+import base64
 import json
 import logging
 from html.parser import HTMLParser
@@ -585,10 +586,15 @@ def test_site(tmp):
     o = rig.outputs[1]
     first = rig.spend(o)
     rig.world.push_status(rig.script_of(o))
-    eventually(lambda: not t.building.is_set() and state("address1") == "mempool", "the mempool spend on the Outputs page")
+    eventually(lambda: rig.state(o)[0] == "mempool" and not t.building.is_set() and every()["index.html"] != before["index.html"],
+               "the site written again after the mempool spend")
     after = every()
-    assert {name for name in after if before.get(name) != after[name]} == {"index.html", "years.html", "flow.html", "about.html", "outputs.html"}
-    assert first in (site / "index.html").read_text(), "and on the home page, among those in the mempool"
+    assert state("address1") == "unspent", "a spend in the mempool is not written into the site: never spent, as far as the pages say"
+    assert first not in (site / "index.html").read_text(), "nor on the home page: the page's own watching finds it"
+    home = (site / "index.html").read_text()
+    blob = base64.b64decode(home.split('id="watch">', 1)[1].split("</script>", 1)[0].strip())
+    flags = {(blob[at + 32:at + 64].hex(), blob[at + 64]): blob[at + 65] for at in range(0, len(blob), 74)}
+    assert flags[(o[0], o[1])] == 2, "the page is told to look into it whatever the servers say"
     before = after
     o = rig.outputs[0]
     spend = rig.spend(o)

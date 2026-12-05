@@ -283,8 +283,10 @@ said again as the page stays open), followed by a small "↗" linking to
 the spending transaction on mempool.space. No transaction ids are shown. A spend still in
 the mempool is not in the list: it is in a box of its own above it,
 headed "Mempool" and hidden while there are none, and its "moved" is
-when the spend was first seen. Once it is in a block it leaves the box
-for its place in the list. `build_site.spend_list` writes the
+when this page first saw it. The site carries no spend in the mempool:
+every one in the box comes straight from the Electrum servers the page
+itself watches, so it is never a stale one baked in at the last build.
+Once it is in a block it leaves the box for its place in the list. `build_site.spend_list` writes the
 lines into the page after everything there is to see, followed only by
 the watch list; a one-line script straight after the lines starts the
 list then, so it is drawn once its own 2.4 MB have arrived and not after
@@ -318,12 +320,12 @@ line, the largest first: the whole list in about half an hour. A status
 other than the one the page carries — on subscribing, or pushed afterwards
 — is a spend to look into. The history and the transaction are read from
 the server, the transaction is checked to have the output among its
-inputs, and the spend goes into the list, in the mempool first. An output
-the page carries as in the mempool is looked into whatever the servers
-say (flag 2 in what the page carries): by the time it is opened it may be
-in a block, replaced, or gone, and the line is moved down the list with
-its block's time, drawn for the transaction that replaced it, or taken
-away. A muted line under the list says how far the watching has got.
+inputs, and the spend goes into the list, in the mempool first. The
+build writes no spend in the mempool into any page: an output the
+tracker last saw spent there is written as never spent, with flag 2 in
+what the page carries, and is looked into whatever the servers say, so
+the page finds the spend itself (in the mempool still, in a block, or
+replaced), or nothing if it dropped out. A muted line under the list says how far the watching has got.
 
 Of the public servers, only five addresses took a browser this day:
 `blackie.c3-soft.com:57004` and `btc.electroncash.dk:60004` hold the
@@ -343,8 +345,8 @@ How the figures are reckoned, as the mockup reckoned them: a year by the
 UTC time of the spend's block, which is the block's own timestamp; a year
 is 365.25 days; ages are reckoned to one instant, no earlier than the
 latest event and the day of the build. A spend in the mempool counts as
-never spent in the creation-to-spend grid and among the ages, and as "in
-the mempool" in the totals. Where the mockup's largest three tie, they are
+never spent everywhere the build writes: grid, ages, totals and the
+Outputs page. Where the mockup's largest three tie, they are
 ordered by transaction id. The totals are shown to two decimals, where the
 mockup rounded them.
 
