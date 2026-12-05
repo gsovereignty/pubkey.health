@@ -18,6 +18,7 @@ at the top level. Threads are ordered by their latest message, so the busiest si
     ?relay=URL     on this machine only: that relay in place of the public ones (to try it against fake_relay.mjs)
     ?note=ID&author=KEY   on this machine only: replies to that note instead (hex)
 
+A link in the head opens the thread on Primal (primal.net/e/note1…).
 Messages with a word in SPAM (airdrop, solana: any case, any part of a word) are not shown.
 
 Signing is visit.js's BIP-340; what the relays send is checked to hash to its id, and to be a reply to the note.
@@ -42,6 +43,19 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
   const relayList = here && query.get("relay") ? [query.get("relay")] : RELAYS;
   const canWrite = !here || query.get("troll") === "on" || !!query.get("relay");
 
+  // NIP-19: the note's id as note1…, for the link that opens the thread on Primal
+  function note1(idHex) {
+    const CHARS = "qpzry9x8gf2tvdw0s3jn54khce6mua7l", G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+    const words = [];
+    let acc = 0, bits = 0;
+    for (const byte of idHex.match(/../g).map((b) => parseInt(b, 16))) { acc = (acc << 8) | byte; bits += 8; while (bits >= 5) { bits -= 5; words.push((acc >> bits) & 31); } acc &= (1 << bits) - 1; }
+    if (bits) words.push((acc << (5 - bits)) & 31);
+    const polymod = (values) => { let chk = 1; for (const v of values) { const top = chk >> 25; chk = ((chk & 0x1ffffff) << 5) ^ v; for (let i = 0; i < 5; i++) if ((top >> i) & 1) chk ^= G[i]; } return chk; };
+    const hrp = "note", expanded = [...[...hrp].map((c) => c.charCodeAt(0) >> 5), 0, ...[...hrp].map((c) => c.charCodeAt(0) & 31)];
+    const mod = polymod([...expanded, ...words, 0, 0, 0, 0, 0, 0]) ^ 1;
+    const check = [0, 1, 2, 3, 4, 5].map((i) => (mod >> (5 * (5 - i))) & 31);
+    return hrp + "1" + [...words, ...check].map((w) => CHARS[w]).join("");
+  }
   const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   const digest = async (text) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
   const serial = (e) => JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content]);
@@ -62,6 +76,12 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     head.type = "button";
     const title = el("span", null, "TROLLBOX"), count = el("small", null, "");
     head.append(title, count);
+    const top = el("div", "troll-top");                 // the head, the link to the thread on Primal, and (over the whole screen) ✕
+    const primal = el("a", "troll-out");
+    Object.assign(primal, { href: `https://primal.net/e/${note1(NOTE)}`, target: "_blank", rel: "noopener noreferrer", title: "Open this thread on Primal" });
+    primal.setAttribute("aria-label", "Open this thread on Primal (new tab)");
+    primal.innerHTML = 'primal <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square">'
+      + '<path d="M9 2.5h4.5V7M13.5 2.5 7 9M11.5 9.5v4h-9v-9h4"/></svg>';
     const body = el("div", "troll-body");
     const log = el("ol", "troll-log");
     log.setAttribute("role", "log");
@@ -85,10 +105,11 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     replying.append(replyingTo, cancel);
     replying.hidden = true;
     body.append(log, state, replying, form);
-    const shut = el("span", "troll-x", "✕");             // shown only over the whole screen, where the head closes it
-    shut.setAttribute("aria-hidden", "true");
-    head.append(shut);
-    box.append(head, body);
+    const shut = el("button", "troll-x", "✕");           // shown only over the whole screen: closes it, as the head does there
+    Object.assign(shut, { type: "button", title: "Close (Esc)" });
+    shut.setAttribute("aria-label", "Close the trollbox");
+    top.append(head, primal, shut);
+    box.append(top, body);
     host.appendChild(box);
 
     // on a smaller screen: a button at the top, the number of messages on it, opening the box over the whole screen
@@ -114,6 +135,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     };
     const lift = (on) => { up = on; show(); if (!on) button.focus(); };
     button.addEventListener("click", () => lift(true));
+    shut.addEventListener("click", () => lift(false));
     head.addEventListener("click", () => {
       if (!wide.matches) return lift(false);
       open = !open;

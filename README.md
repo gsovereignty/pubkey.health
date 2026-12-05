@@ -414,7 +414,7 @@ note. Messages are threaded as NIP-10 replies: ↩ on a message answers
 it (an `e` tag marked `reply` naming it, a `p` tag naming its writer, the
 note still the root), and each message is shown indented under the one it
 answers, if the box has it; threads are ordered by their latest message.
-Messages containing "airdrop" or "solana" (any case; `SPAM` in the file) are not shown. The box folds to its head, and remembers. `?troll=off` hides it; on
+Messages containing "airdrop" or "solana" (any case; `SPAM` in the file) are not shown. A "primal" link with an open-in-new-tab icon beside the box's title opens the whole thread on primal.net (the note's id as `note1…`, NIP-19). The box folds to its head, and remembers. `?troll=off` hides it; on
 this machine it reads but does not write unless `?troll=on`, and
 `?relay=ws://127.0.0.1:8790&note=<id>&author=<key>` points it at
 `fake_relay.mjs` and a note of your own, to try it.
