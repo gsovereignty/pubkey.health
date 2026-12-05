@@ -187,7 +187,7 @@ function publish(url, notes, seconds, onSend) {
       if (d[0] === "OK" && notes[i] && d[1] === notes[i].id) {
         misses = 0;
         const msg = String(d[3] || "");
-        if (d[2] === true) answer(/^duplicate/i.test(msg) ? "duplicate" : "ok", msg);
+        if (d[2] === true || /^duplicate/i.test(msg)) answer(/^duplicate/i.test(msg) ? "duplicate" : "ok", msg);
         else answer("rejected", msg || "rejected without a reason");
       } else if (d[0] === "NOTICE" && /auth|restrict|paid|whitelist|not allowed/i.test(String(d[1]))) finish("closed", String(d[1]));
     };
