@@ -394,8 +394,11 @@ is as it was written. `?live=off` turns the watching off, and
 `?watch=200` watches only the first 200 outputs.
 
 **The trollbox.** `assets/trollbox.js`, on every page, puts a chat in the
-bottom right corner of screens at least 1280 by 640 (none on anything
-smaller, and no connection made). Every message is a reply to one note
+bottom right corner of screens at least 1280 by 640. On anything smaller
+a `[ TROLLBOX ]` button joins the buttons at the top of the home page, with
+the number of messages in a badge on its corner (blinking while some are
+new), and opens the box over the whole screen; pages without those buttons
+have no box on a small screen, and make no connection. Every message is a reply to one note
 (`SITE_NOTE` and `SITE_AUTHOR` at the top of the file; empty, and there is
 no box): kind 1 with an `e` tag naming the note as its root and a `p` tag
 naming its author, so the conversation can also be read, and answered,

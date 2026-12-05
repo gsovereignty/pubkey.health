@@ -306,3 +306,25 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .troll-send{font:inherit;font-size:12px;color:var(--accent);background:transparent;border:0;border-left:1px solid var(--line);padding:0 10px;cursor:pointer}
 .sc .troll-send:disabled{color:var(--muted);cursor:default}
 @media not ((min-width:1280px) and (min-height:640px)){.sc .troll{display:none}}
+/* smaller screens: the [ TROLLBOX ] button among the buttons at the top, the number of messages in a badge on its corner, and the box over the whole screen */
+.sc .troll-btn{position:relative;font:inherit;font-size:inherit;cursor:pointer;color:var(--accent);background:transparent;border:1px solid var(--accent);padding:6px 10px;min-height:32px;display:flex;align-items:center;justify-content:center;letter-spacing:.06em;text-shadow:0 0 6px var(--accent-glow)}
+.sc .troll-btn:hover,.sc .troll-btn[aria-expanded="true"]{background:var(--accent);color:var(--bg);text-shadow:none}
+.sc .troll-badge{position:absolute;top:-9px;right:-9px;min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--bg);font-size:11px;line-height:18px;letter-spacing:0;text-align:center;text-shadow:none;box-shadow:0 0 8px var(--accent-glow)}
+.sc .troll-badge[hidden]{display:none}
+.sc .troll-badge.new{animation:sc-blink 1.06s steps(1) infinite}
+@media (prefers-reduced-motion:reduce){.sc .troll-badge.new{animation:none}}
+@media (min-width:1280px) and (min-height:640px){.sc .troll-btn{display:none}}
+@media (max-width:700px){.sc .shell.top .troll-btn{flex:1 1 0;min-height:44px;white-space:nowrap}}
+@media (max-width:380px){.sc .shell.top .troll-btn{padding:6px 4px;letter-spacing:.02em;font-size:12px}}
+.sc .troll-x{display:none}
+.sc .troll.up{display:flex;position:fixed;inset:0;width:auto;height:100vh;height:100dvh;z-index:40;border:0;box-shadow:none}
+.sc .troll.up .troll-head{padding:12px 14px;align-items:center;font-size:14px}
+.sc .troll.up .troll-x{display:inline;color:var(--accent);font-size:18px;margin-left:auto}
+.sc .troll.up .troll-body,.sc .troll.up.shut .troll-body{display:flex;flex-direction:column;flex:1;min-height:0}
+.sc .troll.up .troll-log{flex:1;height:auto;font-size:14px;padding:8px 14px}
+.sc .troll.up .troll-form input{font-size:16px;padding:12px 14px}
+.sc .troll.up .troll-name{width:96px}
+.sc .troll.up .troll-send{font-size:18px;padding:0 16px}
+.sc .troll.up .troll-reply,.sc .troll.up .troll-state{font-size:12px;padding:4px 14px}
+html.troll-lock,html.troll-lock body{overflow:hidden}
+@media (hover:none){.sc .troll-re{opacity:.7;padding:0 6px}}

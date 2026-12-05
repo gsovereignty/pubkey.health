@@ -1,4 +1,5 @@
-/* The trollbox: a chat in a box in the corner, on nostr, on screens wide and tall enough for it.
+/* The trollbox: a chat in a box in the corner, on nostr, on screens wide and tall enough for it; on smaller ones a [ TROLLBOX ] button among the
+page's buttons at the top, with the number of messages on it, opens it over the whole screen.
 
 Every message is a reply to one note (NOTE, by AUTHOR): kind 1, with an `e` tag naming the note as its root and a `p` tag naming its author, so the
 whole conversation can also be read, and answered, under that note in any nostr client. The box asks a few public relays for the replies and keeps
@@ -45,7 +46,8 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
 
   let started = false;
   const wide = window.matchMedia(WIDE);
-  const go = () => { if (!started && wide.matches) { started = true; start(); } };
+  const slot = () => document.querySelector(".shell.top .right");   // where the button goes on a smaller screen: pages without it have no box there
+  const go = () => { if (!started && (wide.matches || slot())) { started = true; start(); } };
   wide.addEventListener?.("change", go);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
 
@@ -80,18 +82,48 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     replying.append(replyingTo, cancel);
     replying.hidden = true;
     body.append(log, state, replying, form);
+    const shut = el("span", "troll-x", "✕");             // shown only over the whole screen, where the head closes it
+    shut.setAttribute("aria-hidden", "true");
+    head.append(shut);
     box.append(head, body);
     host.appendChild(box);
 
-    let open = true;
+    // on a smaller screen: a button at the top, the number of messages on it, opening the box over the whole screen
+    const button = el("button", "troll-btn");
+    button.type = "button";
+    const badge = el("span", "troll-badge", "");
+    badge.hidden = true;
+    button.append(el("span", null, "[ TROLLBOX ]"), badge);
+    button.setAttribute("aria-haspopup", "dialog");
+    slot()?.appendChild(button);
+
+    let open = true, up = false;                        // open: the corner box unfolded (wide screens); up: the box over the whole screen (others)
     try { open = localStorage.getItem(OPEN) !== "0"; } catch { /* kept nowhere: open */ }
-    const show = () => { box.classList.toggle("shut", !open); head.setAttribute("aria-expanded", String(open)); if (open) log.scrollTop = log.scrollHeight; };
-    head.addEventListener("click", () => { open = !open; if (open) unseen = 0; try { localStorage.setItem(OPEN, open ? "1" : "0"); } catch {} show(); });
+    const looking = () => (wide.matches ? open : up);
+    const show = () => {
+      box.classList.toggle("shut", !open);
+      box.classList.toggle("up", up && !wide.matches);
+      document.documentElement.classList.toggle("troll-lock", up && !wide.matches);
+      head.setAttribute("aria-expanded", String(wide.matches ? open : up));
+      button.setAttribute("aria-expanded", String(up));
+      if (looking()) { unseen = 0; log.scrollTop = log.scrollHeight; }
+      if (typeof render === "function" && messages) render();
+    };
+    const lift = (on) => { up = on; show(); if (!on) button.focus(); };
+    button.addEventListener("click", () => lift(true));
+    head.addEventListener("click", () => {
+      if (!wide.matches) return lift(false);
+      open = !open;
+      try { localStorage.setItem(OPEN, open ? "1" : "0"); } catch {}
+      show();
+    });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && up && !replyTo) lift(false); });
+    wide.addEventListener?.("change", () => { if (wide.matches && up) up = false; show(); });
     show();
 
     // what is kept: messages by id, names by key, this browser's key and name
-    const messages = new Map(), names = new Map(), asked = new Set();
-    let me = null, lastSent = 0, unseen = 0, replyTo = null;
+    var messages = new Map(), names = new Map(), asked = new Set(), unseen = 0;
+    let me = null, lastSent = 0, replyTo = null;
     const loadedAt = Math.floor(Date.now() / 1000);
     try { me = JSON.parse(localStorage.getItem(STORE) || "null"); } catch { me = null; }
     if (me && !/^[0-9a-f]{64}$/.test(me.key || "")) me = null;
@@ -147,8 +179,12 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
         }
         log.appendChild(li);
       }
-      count.textContent = messages.size ? ` ${messages.size}` + (!open && unseen ? ` · ${unseen} new` : "") : "";
-      if (atEnd || !open) log.scrollTop = log.scrollHeight;
+      count.textContent = messages.size ? ` ${messages.size}` + (!looking() && unseen ? ` · ${unseen} new` : "") : "";
+      badge.hidden = !messages.size;
+      badge.textContent = messages.size > 99 ? "99+" : String(messages.size);
+      badge.classList.toggle("new", unseen > 0 && !looking());
+      button.setAttribute("aria-label", `Trollbox, ${messages.size} message${messages.size === 1 ? "" : "s"}` + (unseen && !looking() ? `, ${unseen} new` : ""));
+      if (atEnd || !looking()) log.scrollTop = log.scrollHeight;
     }
 
     // relays: asked once for the replies and the note, kept open for new replies; names asked for as keys turn up
@@ -195,7 +231,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
       if (e.kind !== 1) return;
       if (e.id === NOTE || !e.tags.some((t) => t[0] === "e" && t[1] === NOTE)) return;
       messages.set(e.id, { id: e.id, pubkey: e.pubkey, created_at: e.created_at, content: e.content.slice(0, 1000), parent: parentOf(e) });
-      if (!open && e.created_at > loadedAt) unseen++;
+      if (!looking() && e.created_at > loadedAt) unseen++;
       wantName(e.pubkey);
       render();
     }
