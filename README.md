@@ -483,8 +483,8 @@ longer just fits; between 700px and 1000px the buttons sit over the
 heading too, which keeps one line at full width; under 420px the chart's
 months are their first letter; the command wraps,
 breaking only between its words, with the chain tip under it. Under 900px
-each spend takes two lines, the amount and "moved … ago" with its "↗"
-on the first and "dormant since …" on the second, and tapping anywhere on
+each spend takes two lines, the amount and "dormant since …" on the
+first and "moved … ago" with its "↗" on the second, and tapping anywhere on
 the row opens the spend on mempool.space. The back-to-top button is a
 44px square "↑", with room left under the list so that it covers no row.
 Under 380px the margins narrow and the rows and figures go a size down,

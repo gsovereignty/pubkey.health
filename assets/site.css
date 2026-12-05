@@ -135,11 +135,11 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .pending{border:1px solid var(--accent);padding:6px 14px 4px;margin:16px 0 18px}
 .sc .pending h2{display:block;color:var(--accent);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:4px 0 2px}
 .sc .pending[hidden]{display:none}
-@media (max-width:900px){               /* a narrow screen: each spend on two lines, the amount and when it moved, then since when it slept; the row opens the spend */
-.sc .spends li{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"val m" "t t";gap:3px 12px;padding:9px 0;cursor:pointer}
+@media (max-width:900px){               /* a narrow screen: each spend on two lines, the amount and since when it slept, then when it moved; the row opens the spend */
+.sc .spends li{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"val t" "m m";gap:3px 12px;padding:9px 0;cursor:pointer}
 .sc .spends .val{grid-area:val;text-align:left}
 .sc .spends .m{grid-area:m;text-align:right}
-.sc .spends li>.t{grid-area:t;font-size:12px}
+.sc .spends li>.t{grid-area:t;text-align:right;font-size:12px}
 .sc .spends .go{padding:2px 6px;margin-left:4px}
 }
 @media (max-width:760px){.sc .controls input{min-width:0;flex:1}.sc dl{grid-template-columns:1fr}}
