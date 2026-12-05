@@ -1,12 +1,12 @@
 #!/bin/sh
-# Install the tracker and the local copy of the site as LaunchAgents.
+# Serve the local copy of the site as a LaunchAgent, on http://127.0.0.1:8767,
+# for review. It starts at login and is restarted if it exits; re-running
+# this stops and starts it again. It needs neither the node, the scan nor
+# the peer helper, and touches none of them.
 #
-# The tracker watches the outputs believed unspent through public Electrum
-# servers and writes the site again into site/ as spends happen; the second
-# job serves that copy on http://127.0.0.1:8767, for review. Both start at
-# login and are restarted if they exit. Re-running this stops and starts
-# both again. Neither needs the node, the scan or the peer helper, and
-# neither touches them.
+# The tracker is not a LaunchAgent: it is run by hand, now and then, with
+# update.sh. An always-on tracker job left by an earlier version of this
+# script is stopped and removed.
 set -eu
 DIR="$(cd "$(dirname "$0")" && pwd)"
 TRACKER="local.sleeping-coins-tracker"
@@ -55,13 +55,6 @@ EOF
   } > "$HOME/Library/LaunchAgents/$label.plist"
 }
 
-plist "$TRACKER" "$PYTHON" "$DIR/tracker.py" <<EOF
-  <key>WorkingDirectory</key><string>$DIR</string>
-  <key>ProcessType</key><string>Background</string>
-  <key>StandardOutPath</key><string>$DIR/data/logs/tracker.log</string>
-  <key>StandardErrorPath</key><string>$DIR/data/logs/tracker.log</string>
-EOF
-
 plist "$SITE" "$PYTHON" -m http.server "$PORT" --bind 127.0.0.1 --directory "$DIR/site" <<EOF
   <key>WorkingDirectory</key><string>$DIR</string>
   <key>ProcessType</key><string>Background</string>
@@ -69,9 +62,9 @@ plist "$SITE" "$PYTHON" -m http.server "$PORT" --bind 127.0.0.1 --directory "$DI
   <key>StandardErrorPath</key><string>$DIR/data/logs/site.log</string>
 EOF
 
+launchctl bootout "$DOMAIN/$TRACKER" 2>/dev/null || true          # the always-on tracker of an earlier version
+rm -f "$HOME/Library/LaunchAgents/$TRACKER.plist"
 launchctl bootout "$DOMAIN/$SITE" 2>/dev/null || true
-launchctl bootout "$DOMAIN/$TRACKER" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$HOME/Library/LaunchAgents/$TRACKER.plist"
 launchctl bootstrap "$DOMAIN" "$HOME/Library/LaunchAgents/$SITE.plist"
-echo "installed: the tracker ($TRACKER) and the site's local copy ($SITE) at http://127.0.0.1:$PORT; logs in $DIR/data/logs/"
-echo "to stop and remove: launchctl bootout $DOMAIN/$SITE && launchctl bootout $DOMAIN/$TRACKER"
+echo "installed: the site's local copy ($SITE) at http://127.0.0.1:$PORT; its log in $DIR/data/logs/"
+echo "to stop and remove: launchctl bootout $DOMAIN/$SITE"

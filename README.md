@@ -21,7 +21,8 @@ python3 starting_data.py --snapshot …/utxo_set.sqlite --indexer …/indexer.sq
 python3 test_tracker.py                         # offline tests, against stand-in Electrum servers
 python3 tracker.py --smoke                      # one real recent spend through the four checks, and nothing else
 python3 build_site.py                           # the site, once, into site/
-./install_tracker_launchd.sh                    # the tracker and a local copy of the site as LaunchAgents
+./install_site_launchd.sh                       # a local copy of the site, as a LaunchAgent
+./update.sh                                     # now and then, by hand: catch up, write site/, publish
 ```
 
 `data/` and `site/` are not in git. `data/starting.sqlite` and
@@ -35,25 +36,32 @@ repository's `mint_pre2011.py`.
 
 ## What runs where
 
-| what | script | LaunchAgent | listens on | log |
+| what | script | runs | listens on | log |
 |---|---|---|---|---|
-| the tracker, on no node | `tracker.py` | `local.sleeping-coins-tracker` | nothing: it only makes connections out | `data/logs/tracker.log` |
-| the site's local copy | `python3 -m http.server` | `local.sleeping-coins-site` | http://127.0.0.1:8767, loopback only | `data/logs/site.log` |
+| the tracker, on no node | `tracker.py --once`, by `update.sh` | by hand, now and then | nothing: it only makes connections out | `data/logs/update.log` |
+| the site's local copy | `python3 -m http.server` | LaunchAgent `local.sleeping-coins-site` | http://127.0.0.1:8767, loopback only | `data/logs/site.log` |
 
-Both start at login and are restarted by launchd if they exit.
-`./install_tracker_launchd.sh` stops and starts both again. To stop one:
+**Updating the site's data.** The tracker does not run all the time.
+`./update.sh` runs `tracker.py --once`: it opens two lines to public
+Electrum servers, subscribes every watched output on each, proves and
+records every spend made since the last run (a status other than the one
+kept for a script is a change to look into), writes `site/` once, and
+stops. Subscribing goes at a batch of twenty a second, so a run takes
+about half an hour; it logs its progress once a minute. Then `update.sh`
+publishes (`./publish.sh`); `./update.sh --no-publish` leaves that to
+you. The daily re-check is left out of these runs (`python3 tracker.py --recheck` does it on its own). If the tracker has not caught up within two hours it writes the site
+from what it has, exits 1, and nothing is published. Between runs, the
+home page's own watching shows what is moving.
+
+`tracker.py` with no option still runs until stopped, keeping the site
+rebuilt, for anyone who wants it always on. An earlier version installed
+it as the LaunchAgent `local.sleeping-coins-tracker`;
+`./install_site_launchd.sh` removes that job and installs only the site's
+local copy, which starts at login and is restarted by launchd if it
+exits. To stop it:
 
 ```sh
-launchctl bootout gui/$(id -u)/local.sleeping-coins-site    # the site's local copy
-launchctl bootout gui/$(id -u)/local.sleeping-coins-tracker # the tracker; it picks up where it left off when started again
-```
-
-To start them again without the script:
-
-```sh
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sleeping-coins-site.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.sleeping-coins-tracker.plist
-launchctl kickstart -k gui/$(id -u)/local.sleeping-coins-tracker   # or, to start the tracker again
+launchctl bootout gui/$(id -u)/local.sleeping-coins-site
 ```
 
 Three pieces, each a small script, and one file they share. The site is
@@ -370,7 +378,7 @@ python3 test_tracker.py        # offline, against stand-in servers
 python3 tracker.py --smoke     # the latest known spend through the four checks, against real servers, and nothing else
 python3 tracker.py --check-starting
 python3 tracker.py --recheck   # the re-check at once, then stop
-python3 tracker.py --once      # start up, do what is due, write the site, stop
+python3 tracker.py --once      # catch up (every line watching, every change settled), write the site, stop
 ```
 
 `--smoke` asks the servers for one transaction and its merkle branch, and

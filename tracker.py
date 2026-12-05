@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The tracker: watch what is believed unspent, prove each spend, and keep the site rebuilt.
 
-    python3 tracker.py                  # runs until stopped (as the LaunchAgent does)
-    python3 tracker.py --once           # start up, do what is due, rebuild the site and exit
+    python3 tracker.py --once           # catch up: subscribe everything, settle what changed, write the site, exit (about half an hour)
+    python3 tracker.py                  # run until stopped, keeping the site rebuilt
     python3 tracker.py --recheck        # ask every watched script's history again, from both lines, and exit
     python3 tracker.py --smoke          # one real recent spend through the four checks, and exit
     python3 tracker.py --check-starting # the starting data's block times against the chain on record, and exit
@@ -169,6 +169,8 @@ class Tracker(Record, Watching):
         self.tls = True                         # off only for stand-in servers on the loopback, in the tests
         self.disputed, self.recheck_every, self.follow_every, self.lookback = DISPUTED, RECHECK_EVERY, FOLLOW_EVERY, LOOKBACK
         self.inbox, self.running, self.dirty, self.rebuild_at, self.rebuild_every = queue.Queue(), True, False, 0.0, REBUILD_EVERY
+        self.skip_recheck = False
+        self.once_limit, self.quiet_for = 2 * 3600, 5.0    # --once: how long to wait at most to catch up, and how quiet it must be before it goes
         self.building = threading.Event()  # set while the site is being written, in a thread of its own
         self.lines, self.spares, self.used, self.local = [], {}, Counter(), threading.local()
         self.failing, self.bad_runs, self.bad_at, self.parked, self.moved = {}, Counter(), {}, {}, False
@@ -209,20 +211,8 @@ class Tracker(Record, Watching):
         for scripthash, server, note in found:      # what a sweep found and a stop cut short: asked about again
             self.inbox.put(("change", scripthash, "sweep", f"{server} {note}"))
         self.follow_tip()
-        if once:                              # settle what the sweep and the lines queued before going
-            quiet_since, limit = time.time(), time.time() + 120
-            while time.time() < limit:
-                try:
-                    item = self.inbox.get(timeout=self.tick)
-                except queue.Empty:
-                    item = None
-                now = time.time()
-                quiet_since = now if item is None else 0
-                if item is not None and item[0] not in ("notice", "change"):
-                    item = ("notice", *item)
-                self.turn(now, item)
-                if not item and not self.parked and now - quiet_since > 2 and not self.walk:
-                    break
+        if once:
+            self.caught_up = self.catch_up()
         self.rebuild(wait=once)
         if once:
             return self.stop()
@@ -241,6 +231,45 @@ class Tracker(Record, Watching):
         while self.building.is_set():       # a site being written is finished
             time.sleep(self.tick)
 
+    def catch_up(self):
+        """For --once: wait until every line has subscribed the whole watchlist (what changed while nothing was watching shows as a status other
+        than the one kept), and everything that turned up has been settled; then go. The site is written once, at the end.
+
+        Each line subscribes the watchlist at a batch a second, so with some
+        33,000 scripts this takes about half an hour. It gives up after
+        `once_limit` seconds, and writes what it has.
+        """
+        started = said = last = time.time()
+        self.rebuild_at = float("inf")       # no site written along the way
+        self.skip_recheck = True             # nor the daily re-check, which would double the run: --recheck does it on its own
+        while self.running:
+            try:
+                item = self.inbox.get(timeout=self.tick)
+            except queue.Empty:
+                item = None
+            now = time.time()
+            if item is not None and item[0] not in ("notice", "change"):
+                item = ("notice", *item)
+            if item is not None:
+                last = now
+            try:
+                self.turn(now, item)
+            except Exception:
+                log.exception("this turn went wrong; the next begins")
+            watching = all(line.state == "watching" and line.done >= len(self.watch) for line in self.lines)
+            if watching and not self.parked and not self.walk and self.inbox.empty() and now - last > self.quiet_for:
+                log.info("caught up in %d s: every line watching, nothing left to look into", now - started)
+                return True
+            if now - said >= 60:
+                said = now
+                log.info("catching up: %s; %d to look into", "; ".join(
+                    f"{line.server or 'no server'} {line.state}, {line.done:,} of {len(self.watch):,}" for line in self.lines),
+                    self.inbox.qsize() + len(self.parked))
+            if now - started > self.once_limit:
+                log.warning("not caught up after %d s: the site is written from what there is", now - started)
+                return False
+        return False
+
     def turn(self, now, item):
         """One turn of the loop: what came in, what is parked, the re-check, the tip, the site."""
         if item is not None:
@@ -249,7 +278,8 @@ class Tracker(Record, Watching):
             if due <= now:
                 self.parked.pop(scripthash, None)
                 self.inbox.put(("change", scripthash, source, detail, tries))
-        self.recheck(now)
+        if not self.skip_recheck:
+            self.recheck(now)
         if now >= self.next_follow:
             self.next_follow = now + self.follow_every
             self.follow_tip()
@@ -333,7 +363,8 @@ def main():
     parser.add_argument("--server", action="append", metavar="HOST:PORT",
                         help="a server that may be asked, best first; may be given more than once (default: several public ones)")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--once", action="store_true", help="start up, do what is due, rebuild the site and exit")
+    mode.add_argument("--once", action="store_true", help="catch up and exit: every line subscribes the whole watchlist, what changed is "
+                      "settled, and the site is written once at the end (about half an hour)")
     mode.add_argument("--recheck", action="store_true", help="ask every watched script's history again, from both lines, and exit")
     mode.add_argument("--smoke", action="store_true", help="one real recent spend through the four checks, and exit")
     mode.add_argument("--check-starting", action="store_true", help="the starting data's block times against the chain on record, and exit")
@@ -347,6 +378,8 @@ def main():
         checked, off = tracker.check_starting()
         raise SystemExit(1 if off else 0)
     tracker.run(once=args.once, until_recheck=args.recheck)
+    if args.once and not getattr(tracker, "caught_up", False):
+        raise SystemExit(1)                  # the site is written, but from less than all there is
 
 
 if __name__ == "__main__":

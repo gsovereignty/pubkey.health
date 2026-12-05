@@ -320,6 +320,28 @@ def test_missed_while_down(tmp):
     assert not rig.events("sweep") and second.chain.height() == height
 
 
+def test_once(tmp):
+    """--once catches up before it goes: it waits for every line to subscribe the whole watchlist, however slowly, settles the spend made while
+    nothing watched, writes the site once, and returns."""
+    rig = Rig(tmp)
+    rig.serve({}, {}, {})
+    o = rig.outputs[2]
+    height = rig.world.mine([rig.spend(o)], announce=False)     # while nothing watched
+    site = rig.tmp / "site"
+    t = rig.tracker(site=site)
+    t.pause = 3                                  # a line pauses this long after its batch: longer than the queue stays quiet
+    seen = []
+    stop = t.stop
+    t.stop = lambda: (seen.append([(line.state, line.done) for line in t.lines]), stop())[1]
+    rig.run(t, once=True)
+    rig.thread.join(60)
+    assert not rig.thread.is_alive(), "--once did not return"
+    assert seen and all(state == "watching" and done >= len(t.watch) for state, done in seen[0]), seen
+    [event] = rig.events("confirmed")
+    assert event["height"] == height and rig.state(o)[0] == "spent"
+    assert (site / "index.html").exists()
+
+
 def test_quiet_line(tmp):
     """A line on which nothing is pushed stays open: the socket's timeout passing is not a lost line, and nothing is subscribed twice.
 
@@ -638,7 +660,7 @@ def main():
         tests.append((f"header that {words} the one before it" if fault is broken else "header short of its target",
                       lambda tmp, fault=fault, words=words: test_bad_header(tmp, fault, words)))
     tests += [("change", test_change), ("wrong merkle", test_wrong_merkle), ("reorganisation", test_reorg),
-              ("missed while down", test_missed_while_down), ("quiet line", test_quiet_line), ("dropped line", test_dropped_line), ("silent line", test_silent_line),
+              ("missed while down", test_missed_while_down), ("once", test_once), ("quiet line", test_quiet_line), ("dropped line", test_dropped_line), ("silent line", test_silent_line),
               ("left alone", test_left_alone),
               ("disagreement", test_disagree), ("expired", test_expired), ("replaced in the mempool", test_replaced),
               ("re-check", test_recheck), ("a re-check that stops", test_recheck_stops), ("mined without a word", test_mined_without_a_word),
