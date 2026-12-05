@@ -18,6 +18,8 @@ at the top level. Threads are ordered by their latest message, so the busiest si
     ?relay=URL     on this machine only: that relay in place of the public ones (to try it against fake_relay.mjs)
     ?note=ID&author=KEY   on this machine only: replies to that note instead (hex)
 
+Messages with a word in SPAM (airdrop, solana: any case, any part of a word) are not shown.
+
 Signing is visit.js's BIP-340; what the relays send is checked to hash to its id, and to be a reply to the note.
 */
 (() => {
@@ -28,6 +30,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.snort.social", "wss://offchain.pub",
                   "wss://nostr.bitcoiner.social", "wss://nostr.data.haus"];
   const STORE = "pubkey-health.troll", OPEN = "pubkey-health.troll-open";
+  const SPAM = /airdrop|solana/i;      // a message with any of these in it, in any case, is not shown (spam)
   const MAX = 280, EVERY = 15000, KEEP = 300, WIDE = "(min-width: 1280px) and (min-height: 640px)";
   const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
@@ -230,6 +233,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
       }
       if (e.kind !== 1) return;
       if (e.id === NOTE || !e.tags.some((t) => t[0] === "e" && t[1] === NOTE)) return;
+      if (SPAM.test(e.content.normalize("NFKC"))) return;
       messages.set(e.id, { id: e.id, pubkey: e.pubkey, created_at: e.created_at, content: e.content.slice(0, 1000), parent: parentOf(e) });
       if (!looking() && e.created_at > loadedAt) unseen++;
       wantName(e.pubkey);
