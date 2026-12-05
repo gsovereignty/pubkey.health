@@ -286,7 +286,6 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .troll-log li{padding:2px 0}
 .sc .troll-log time{color:var(--muted);margin-right:6px}
 .sc .troll-log b{font-weight:500;color:var(--accent);margin-right:6px}
-.sc .troll-log li.mine b{color:var(--fg)}
 .sc .troll-state{margin:0;padding:2px 10px;color:var(--muted);font-size:11px;border-top:1px solid var(--line)}
 .sc .troll-form{display:flex;border-top:1px solid var(--line)}
 .sc .troll-form input{font:inherit;font-size:12px;color:var(--fg);background:transparent;border:0;padding:7px 10px;min-width:0}
