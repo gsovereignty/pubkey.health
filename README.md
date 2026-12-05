@@ -301,12 +301,12 @@ carries the same figures for a screen reader. `spends.js` works it out
 in the browser from the lines the page carries and what its own watching
 adds, by when each output was moved (a spend in the mempool counts from
 when it was seen), and works it out again each minute and on each change.
-Beside the chain tip, an "[ AM I SAFE? ]" button opens a short note:
+Beside the chain tip, an "AM I SAFE?" button opens a short note:
 coins are exposed once their public key is on the chain (paid straight
 to a key, or left on an address already spent from), covered while only
 a hash of the key is known, and the advice is a new address for every
 payment. Only one
-of the head's menus is open at a time. A "[ FOLLOW ME ]" button opens two links: Twitter
+of the head's menus is open at a time. A "FOLLOW ME" button opens two links: Twitter
 (x.com/gsovereigntyg) and nostr (primal.net/gsovereignty). Once the page is scrolled well down, a "[ ↑ TOP ]" button in the
 bottom right corner takes it back to the top.
 
@@ -395,7 +395,7 @@ is as it was written. `?live=off` turns the watching off, and
 
 **The trollbox.** `assets/trollbox.js`, on every page, puts a chat in the
 bottom right corner of screens at least 1280 by 640. On anything smaller
-a `[ TROLLBOX ]` button joins the buttons at the top of the home page, with
+a TROLLBOX button joins the buttons at the top of the home page, with
 the number of messages in a badge on its corner (blinking while some are
 new), and opens the box over the whole screen; pages without those buttons
 have no box on a small screen, and make no connection. Every message is a reply to one note

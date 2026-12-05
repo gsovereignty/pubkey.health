@@ -1,4 +1,4 @@
-/* The trollbox: a chat in a box in the corner, on nostr, on screens wide and tall enough for it; on smaller ones a [ TROLLBOX ] button among the
+/* The trollbox: a chat in a box in the corner, on nostr, on screens wide and tall enough for it; on smaller ones a TROLLBOX button among the
 page's buttons at the top, with the number of messages on it, opens it over the whole screen.
 
 Every message is a reply to one note (NOTE, by AUTHOR): kind 1, with an `e` tag naming the note as its root and a `p` tag naming its author, so the
@@ -57,7 +57,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     box.setAttribute("aria-label", "Trollbox");
     const head = el("button", "troll-head");
     head.type = "button";
-    const title = el("span", null, "[ TROLLBOX ]"), count = el("small", null, "");
+    const title = el("span", null, "TROLLBOX"), count = el("small", null, "");
     head.append(title, count);
     const body = el("div", "troll-body");
     const log = el("ol", "troll-log");
@@ -93,7 +93,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     button.type = "button";
     const badge = el("span", "troll-badge", "");
     badge.hidden = true;
-    button.append(el("span", null, "[ TROLLBOX ]"), badge);
+    button.append(el("span", null, "TROLLBOX"), badge);
     button.setAttribute("aria-haspopup", "dialog");
     slot()?.appendChild(button);
 

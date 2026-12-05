@@ -76,10 +76,10 @@ def spends(data, rows, watch=""):
     """
     tip = (f'<span class="tip" data-built="{data["tip"]}">[ TIP {data["tip"]:,} ]</span>'      # live.js makes it LIVE, SYNCING or OFFLINE
            if data.get("tip") else "")
-    follow = ('<details class="follow"><summary>[ FOLLOW ME ]</summary><div class="menu">'
+    follow = ('<details class="follow"><summary>FOLLOW ME</summary><div class="menu">'
               '<a href="https://x.com/gsovereigntyg" target="_blank" rel="noopener">Twitter · @gsovereigntyg</a>'
               '<a href="https://primal.net/gsovereignty" target="_blank" rel="noopener">Nostr · gsovereignty</a></div></details>')
-    safe = ('<details class="follow safe"><summary>[ AM I SAFE? ]</summary><div class="panel">'
+    safe = ('<details class="follow safe"><summary>AM I SAFE?</summary><div class="panel">'
             '<p><b>Why it matters:</b> coins are protected by a secret key. Each secret key has a public key that goes with it. '
             'Today nobody can work out the secret key from the public key, but a big enough quantum computer one day might. '
             'Any coins whose public key is out in the open would be the first to go.</p>'
