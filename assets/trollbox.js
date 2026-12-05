@@ -65,7 +65,10 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     Object.assign(text, { type: "text", maxLength: MAX, placeholder: canWrite ? "say something" : "reading only, on this machine", autocomplete: "off" });
     text.setAttribute("aria-label", "Message");
     text.disabled = !canWrite;
-    form.append(name, text);
+    const sendButton = el("button", "troll-send", "↵");
+    Object.assign(sendButton, { type: "submit", title: "Send (Enter)", disabled: !canWrite });
+    sendButton.setAttribute("aria-label", "Send");
+    form.append(name, text, sendButton);                 // a form of two fields sends on Enter only if it has a submit button
     body.append(log, state, form);
     box.append(head, body);
     host.appendChild(box);

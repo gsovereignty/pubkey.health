@@ -294,4 +294,6 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .troll-form input:focus{outline:1px solid var(--accent);outline-offset:-1px}
 .sc .troll-name{width:84px;border-right:1px solid var(--line)!important}
 .sc .troll-text{flex:1}
+.sc .troll-send{font:inherit;font-size:12px;color:var(--accent);background:transparent;border:0;border-left:1px solid var(--line);padding:0 10px;cursor:pointer}
+.sc .troll-send:disabled{color:var(--muted);cursor:default}
 @media not ((min-width:1280px) and (min-height:640px)){.sc .troll{display:none}}
