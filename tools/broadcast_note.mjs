@@ -20,12 +20,15 @@ Notes are sent exactly as they were signed: no key is needed. Each run goes thro
   node tools/broadcast_note.mjs --last 10           # the 10 newest top-level notes (--replies to count replies too)
   node tools/broadcast_note.mjs --days 30           # every note (replies included) of the last 30 days
   node tools/broadcast_note.mjs --id <note1|nevent|hex> [--id ...]
+  node tools/broadcast_note.mjs --last 10 --related # and every repost or mention of them, by anyone
   options: --replies (a reply may be the newest note)  --min-users N (2)  --lists N (relay lists per seed, 500)
            --concurrency N (80)  --timeout S (15)  --out FILE (results as JSON)
            --relays FILE (send to these relays, one per line, instead of finding them)
            --delay MS (wait between notes on one relay, 0)
            --registry FILE (~/.config/nostr-broadcast/relays.json)  --all (try relays the registry would skip)
            --retries N (2)  --no-retry  --no-verify  --list-pages N (pages of relay lists per seed, 3)
+           --related (also send reposts, kinds 6 and 16, and notes that quote or mention the chosen notes: a q tag,
+             an e tag marked mention, or a nostr:note1/nevent1 link in the text; plain replies are not mentions)
   A relay that answers rate-limited gets the same note again after a growing pause, up to three more times.
 
 Needs Node 18 or later; no packages. Node's own WebSocket is not used: it fails on relays whose TLS negotiates HTTP/2, so
@@ -115,6 +118,7 @@ for (let i = 0; i < argv.length; i++) {
   if (a === "--id") noteIds.push(decodeId(next()));
   else if (a === "--days") opt.days = +next();
   else if (a === "--last") opt.last = +next();
+  else if (a === "--related") opt.related = true;
   else if (a === "--replies") opt.replies = true;
   else if (a === "--min-users") opt.minUsers = +next();
   else if (a === "--lists") opt.lists = +next();
@@ -134,6 +138,16 @@ for (let i = 0; i < argv.length; i++) {
 }
 
 // ---- bech32 (npub, note, nevent, nprofile)
+function encodeNote(hex) {
+  const CH = "qpzry9x8gf2tvdw0s3jn54khce6mua7l", G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  const words = []; let acc = 0, bits = 0;
+  for (const b of Buffer.from(hex, "hex")) { acc = (acc << 8) | b; bits += 8; while (bits >= 5) { bits -= 5; words.push((acc >> bits) & 31); } }
+  if (bits) words.push((acc << (5 - bits)) & 31);
+  const polymod = (v) => { let c = 1; for (const x of v) { const top = c >> 25; c = ((c & 0x1ffffff) << 5) ^ x; for (let i = 0; i < 5; i++) if ((top >> i) & 1) c ^= G[i]; } return c; };
+  const hrp = [..."note"].map((c) => c.charCodeAt(0)), mod = polymod([...hrp.map((c) => c >> 5), 0, ...hrp.map((c) => c & 31), ...words, 0, 0, 0, 0, 0, 0]) ^ 1;
+  return "note1" + [...words, ...Array.from({ length: 6 }, (_, i) => (mod >> (5 * (5 - i))) & 31)].map((w) => CH[w]).join("");
+}
+
 function decodeId(s) {
   if (/^[0-9a-f]{64}$/i.test(s)) return s.toLowerCase();
   const CH = "qpzry9x8gf2tvdw0s3jn54khce6mua7l", str = s.toLowerCase().replace(/^nostr:/, ""), pos = str.lastIndexOf("1");
@@ -329,6 +343,32 @@ async function main() {
   log(`   ${count(notes.length, "note")} (${replies} replies), ${new Date(notes[0].created_at * 1000).toLocaleString()} to ${new Date(notes.at(-1).created_at * 1000).toLocaleString()}`);
   for (const e of notes.slice(-5)) log(`   ${C.d}${e.id.slice(0, 12)}  ${short(e.content)}${C.x}`);
   if (notes.length > 5) log(`   ${C.d}… and ${notes.length - 5} older${C.x}`);
+  const ownIds = notes.map((e) => e.id);
+
+  if (opt.related) {
+    log(`${C.b}1b. Finding reposts and mentions${C.x}`);
+    const own = new Set(ownIds), links = new Map(ownIds.map((id) => [encodeNote(id), id]));
+    const found = [...await queryAll({ kinds: [1, 6, 16], "#e": ownIds, limit: 1000 }), ...await queryAll({ kinds: [1], "#q": ownIds, limit: 1000 })];
+    const mentioned = (e) => {
+      if (e.tags.some((t) => t[0] === "q" && own.has(t[1]))) return true;
+      if (e.tags.some((t) => t[0] === "e" && own.has(t[1]) && t[3] === "mention")) return true;
+      for (const m of e.content.matchAll(/nostr:(note1[02-9ac-hj-np-z]+|nevent1[02-9ac-hj-np-z]+)/gi)) {
+        if (links.has(m[1].toLowerCase())) return true;
+        try { if (own.has(decodeId(m[1]))) return true; } catch {}
+      }
+      return false;
+    };
+    const related = new Map(); let reposts = 0, mentions = 0;
+    for (const e of found) {
+      if (!validId(e) || own.has(e.id) || related.has(e.id)) continue;
+      if ((e.kind === 6 || e.kind === 16) && e.tags.some((t) => t[0] === "e" && own.has(t[1]))) { related.set(e.id, e); reposts++; }
+      else if (e.kind === 1 && mentioned(e)) { related.set(e.id, e); mentions++; }
+    }
+    log(`   ${count(reposts, "repost")} and ${count(mentions, "mention")}, by ${count(new Set([...related.values()].map((e) => e.pubkey)).size, "author")}`);
+    notes = [...notes, ...[...related.values()].sort((a, b) => a.created_at - b.created_at)];
+  }
+  const relatedIds = notes.slice(ownIds.length).map((e) => e.id);
+  for (const e of notes) byId.set(e.id, e);
 
   log(`${C.b}2. Finding relays${C.x}`);
   const reg = loadRegistry(), known = Object.keys(reg.relays).length;
@@ -415,6 +455,14 @@ async function main() {
   }
 
   const spread = (m) => { const h = [...m.values()].map((s) => s.size).sort((a, b) => a - b); return { min: h[0], max: h.at(-1), median: h[h.length >> 1] }; };
+  if (relatedIds.length) {
+    const pick = (m, ids) => new Map(ids.map((id) => [id, m.get(id)]));
+    const rc = spread(pick(claimed, relatedIds)), rv = verified && spread(pick(verified, relatedIds));
+    log(`${C.b}${relatedIds.length} reposts and mentions, per event: ${rc.min}–${rc.max} relays said they hold it (median ${rc.median})` +
+      (rv ? `; ${rv.min}–${rv.max} sent it back (median ${rv.median})` : "") + C.x);
+    for (const m of [claimed, verified]) if (m) for (const id of relatedIds) m.delete(id);
+    notes = notes.slice(0, ownIds.length);
+  }
   const c = spread(claimed), v = verified && spread(verified);
   if (notes.length === 1) {
     log(`${C.b}Note ${notes[0].id.slice(0, 12)}…: ${c.max} relays said they hold it${v ? `, ${v.max} sent it back when asked` : ""} (of ${relays.length} tried)${C.x}`);
