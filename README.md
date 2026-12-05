@@ -393,6 +393,25 @@ anywhere, and it is the servers' word, not proved: the rest of the site
 is as it was written. `?live=off` turns the watching off, and
 `?watch=200` watches only the first 200 outputs.
 
+**The trollbox.** `assets/trollbox.js`, on every page, puts a chat in the
+bottom right corner of screens at least 1280 by 640 (none on anything
+smaller, and no connection made). Every message is a reply to one note
+(`SITE_NOTE` and `SITE_AUTHOR` at the top of the file; empty, and there is
+no box): kind 1 with an `e` tag naming the note as its root and a `p` tag
+naming its author, so the conversation can also be read, and answered,
+under the note in any nostr client. The box asks the same seven relays as
+the spend events for the replies (the last 300) and the note itself, keeps
+the subscription open, and reads writers' names from their profiles
+(kind 0). Writing makes a key in the browser the first time (kept in
+localStorage as `pubkey-health.troll`, not the visit key), signs with
+`visit.js`'s BIP-340, and publishes a name given in the box as that key's
+profile. Text is shown as text, 280 characters a message, one every 15
+seconds. What relays send is checked to hash to its id and to name the
+note. The box folds to its head, and remembers. `?troll=off` hides it; on
+this machine it reads but does not write unless `?troll=on`, and
+`?relay=ws://127.0.0.1:8790&note=<id>&author=<key>` points it at
+`fake_relay.mjs` and a note of your own, to try it.
+
 **Pages tell each other, on nostr.** Each open page also listens on seven
 public relays (nos.lol, relay.primal.net, nostr.mom, relay.snort.social,
 offchain.pub, nostr.bitcoiner.social, nostr.data.haus) for spend events of

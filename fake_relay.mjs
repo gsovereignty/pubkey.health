@@ -4,7 +4,7 @@
 //     then http://127.0.0.1:8767/?relay=ws://127.0.0.1:8790&nostr=on
 //
 // It keeps what it is sent in memory, checks each event's id and BIP-340 signature as a real relay does, answers OK, sends what it has to a REQ
-// (kinds and #t filters only) and then EOSE, and passes each new event on to every open subscription. It logs each event it takes or refuses.
+// (kinds, ids, authors, since and single-letter tag filters) and then EOSE, and passes each new event on to every open subscription. It logs each event it takes or refuses.
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 
@@ -47,8 +47,9 @@ function valid(e) {
     return verify(Buffer.from(e.pubkey, "hex"), Buffer.from(e.id, "hex"), Buffer.from(e.sig, "hex")) ? "" : "invalid: signature";
   } catch (error) { return "invalid: " + error.message; }
 }
-const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f["#t"] || e.tags.some((t) => t[0] === "t" && f["#t"].includes(t[1])))
-  && (!f.since || e.created_at >= f.since);
+const tagsMatch = (f, e) => Object.keys(f).filter((k) => /^#.$/.test(k)).every((k) => e.tags.some((t) => t[0] === k[1] && f[k].includes(t[1])));
+const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f.authors || f.authors.includes(e.pubkey))
+  && tagsMatch(f, e) && (!f.since || e.created_at >= f.since);
 
 // WebSocket, the little of it needed: text frames, close, ping
 const events = [], subs = new Set();
@@ -100,7 +101,8 @@ function take(client, text) {
     if (events.some((have) => have.id === e.id)) return;
     events.push(e);
     const tag = (name) => (e.tags.find((t) => t[0] === name) || [])[1];
-    console.log(`took ${e.id.slice(0, 16)}… from ${e.pubkey.slice(0, 12)}…: ${tag("d")} spent by ${tag("spend")} at height ${tag("height")}`);
+    console.log(`took ${e.id.slice(0, 16)}… kind ${e.kind} from ${e.pubkey.slice(0, 12)}…: ` + (tag("spend") ? `${tag("d")} spent by ${tag("spend")} at height ${tag("height")}`
+      : JSON.stringify(e.content).slice(0, 80)));
     for (const other of subs) for (const [id, filters] of other.filters) if (filters.some((f) => matches(f, e))) other.send(["EVENT", id, e]);
   }
 }
