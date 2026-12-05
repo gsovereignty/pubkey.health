@@ -12,13 +12,16 @@ answer is counted as it comes in.
   node tools/broadcast_note.mjs --id <note1|nevent|hex> [--id ...]
   options: --replies (a reply may be the newest note)  --min-users N (2)  --lists N (relay lists per seed, 500)
            --concurrency N (80)  --timeout S (15)  --out FILE (results as JSON)
+           --relays FILE (send to these relays, one per line, instead of finding them)
+           --delay MS (wait between notes on one relay, 0)
+  A relay that answers rate-limited gets the same note again after a growing pause, up to three more times.
 
 Needs Node 18 or later; no packages. Node's own WebSocket is not used: it fails on relays whose TLS negotiates HTTP/2, so
 a small client below speaks WebSocket over TLS held to HTTP/1.1, and its errors say what went wrong (DNS, refused, HTTP
 status, certificate). */
 
 import { createHash, randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import tls from "node:tls";
 import net from "node:net";
 
@@ -85,7 +88,7 @@ const SEEDS = ["wss://relay.primal.net", "wss://nos.lol", "wss://relay.damus.io"
   "wss://nostr.bitcoiner.social", "wss://relay.coinos.io", "wss://relay.fountain.fm", "wss://nostr.data.haus"];
 
 // ---- arguments
-const argv = process.argv.slice(2), opt = { replies: false, days: 0, minUsers: 2, lists: 500, concurrency: 80, timeout: 15, out: null };
+const argv = process.argv.slice(2), opt = { replies: false, days: 0, minUsers: 2, lists: 500, concurrency: 80, timeout: 15, out: null, relays: null, delay: 0 };
 let author = DEFAULT_AUTHOR; const noteIds = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i], next = () => argv[++i];
@@ -97,6 +100,8 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--concurrency") opt.concurrency = +next();
   else if (a === "--timeout") opt.timeout = +next();
   else if (a === "--out") opt.out = next();
+  else if (a === "--relays") opt.relays = next();
+  else if (a === "--delay") opt.delay = +next();
   else if (a === "-h" || a === "--help") { console.log("see the comment at the top of " + process.argv[1]); process.exit(0); }
   else author = decodeId(a);
 }
@@ -161,8 +166,15 @@ function normalise(u) {
 onSend(status, reason) is called once per note as its answer arrives; the result says how the connection went. */
 function publish(url, notes, seconds, onSend) {
   return new Promise((done) => {
-    let ws, finished = false, opened = false, i = 0, timer = null, misses = 0;
-    const answer = (status, reason) => { clearTimeout(timer); onSend(status, reason); i++; sendNext(); };
+    let ws, finished = false, opened = false, i = 0, timer = null, misses = 0, tries = 0;
+    const answer = (status, reason) => {
+      clearTimeout(timer);
+      if (status === "rejected" && /rate.?limit|too (many|fast)|slow down/i.test(reason) && tries < 3) {   // same note again, later
+        tries++; timer = setTimeout(sendNext, Math.max(opt.delay, 1000) * 2 ** tries); return;
+      }
+      onSend(status, reason); i++; tries = 0;
+      if (opt.delay && i < notes.length) timer = setTimeout(sendNext, opt.delay); else sendNext();
+    };
     const finish = (conn, reason) => {
       if (finished) return; finished = true; clearTimeout(timer);
       // notes not yet answered: never sent if the relay could not be reached, otherwise cut off
@@ -217,6 +229,11 @@ async function main() {
   if (notes.length > 5) log(`   ${C.d}… and ${notes.length - 5} older${C.x}`);
 
   log(`${C.b}2. Finding relays${C.x}`);
+  let relays;
+  if (opt.relays) {
+    relays = [...new Set(readFileSync(opt.relays, "utf8").split(/\s+/).map(normalise).filter(Boolean))];
+    log(`   ${relays.length} relays from ${opt.relays}`);
+  } else {
   const lists = await Promise.all(SEEDS.map((r) => query(r, { kinds: [10002], limit: opt.lists }, 20)));
   const byAuthor = new Map(), count = new Map();
   for (const e of lists.flat()) if (e?.tags && (!byAuthor.has(e.pubkey) || byAuthor.get(e.pubkey).created_at < e.created_at)) byAuthor.set(e.pubkey, e);
@@ -224,8 +241,9 @@ async function main() {
   const pk = notes[0].pubkey;
   const own = byAuthor.get(pk) ?? (await queryAll({ kinds: [10002], authors: [pk], limit: 1 })).sort((a, b) => b.created_at - a.created_at)[0];
   const ownRelays = own ? own.tags.filter((t) => t[0] === "r").map((t) => normalise(t[1])).filter(Boolean) : [];
-  const relays = [...new Set([...SEEDS, ...ownRelays, ...[...count].filter(([, n]) => n >= opt.minUsers).sort((a, b) => b[1] - a[1]).map(([u]) => u)])];
+  relays = [...new Set([...SEEDS, ...ownRelays, ...[...count].filter(([, n]) => n >= opt.minUsers).sort((a, b) => b[1] - a[1]).map(([u]) => u)])];
   log(`   ${byAuthor.size} relay lists read, ${count.size} relays named, ${relays.length} to try (listed by ${opt.minUsers}+ people, plus seeds and the author's own ${ownRelays.length})`);
+  }
 
   log(`${C.b}3. Broadcasting ${notes.length} note${notes.length > 1 ? "s" : ""} to ${relays.length} relays${C.x}`);
   const conn = { done: 0, connect: 0, timeout: 0, closed: 0 }, sends = { ok: 0, duplicate: 0, rejected: 0, timeout: 0, closed: 0 };
