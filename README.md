@@ -362,6 +362,44 @@ anywhere, and it is the servers' word, not proved: the rest of the site
 is as it was written. `?live=off` turns the watching off, and
 `?watch=200` watches only the first 200 outputs.
 
+**Pages tell each other, on nostr.** Each open page also listens on seven
+public relays (nos.lol, relay.primal.net, nostr.mom, relay.snort.social,
+offchain.pub, nostr.bitcoiner.social, nostr.data.haus) for spend events of
+the last 90 days: kind 30078, `t` `pubkey-health-spend`, `d`
+`pubkey.health:spend:<txid>:<vout>` naming the output spent, `spend`
+naming the transaction that spends it, `height` (0 in the mempool), and
+12 bits of proof of work (NIP-13, a `nonce` tag). Anyone can sign one, so
+an event proves nothing: one naming an output on the page's list, with
+its id and work right, is a hint, looked into on the Electrum servers as
+any change is, and shown only if the servers show that spend. At most 300
+hints are looked into on a page. A page shows a spend that another found
+as soon as it hears of it, without waiting for its own subscribing to
+reach that output.
+
+When a page finds a spend on the servers that no event names as it is
+(the same transaction, and as much in a block or not), it waits 2 to 15 s
+at random; if no such event has come by then, it publishes one, signed
+under a key made for that page alone (not the visit key), with the
+signing in `visit.js`. So each spend is published about once, and once
+more when it is mined, whoever saw it first; two pages publishing the same
+spend in the same moment do no harm, since readers go by the output.
+On this machine (127.0.0.1) a page listens but publishes nothing unless
+asked with `?nostr=on`; `?nostr=quiet` listens only, anywhere, and
+`?nostr=off` neither listens nor publishes.
+
+To try it without touching the public relays, run the stand-in relay,
+which checks ids and BIP-340 signatures as a relay does, and point pages
+at it:
+
+```sh
+node fake_relay.mjs            # ws://127.0.0.1:8790
+# then http://127.0.0.1:8767/?relay=ws://127.0.0.1:8790&nostr=on&watch=300
+```
+
+On 127.0.0.1 the page also has `window.sleepingNostr` (`event`,
+`publish`, `announce`, `claims`, `found`) for making and sending events by
+hand from the console.
+
 How the figures are reckoned, as the mockup reckoned them: a year by the
 UTC time of the spend's block, which is the block's own timestamp; a year
 is 365.25 days; ages are reckoned to one instant, no earlier than the

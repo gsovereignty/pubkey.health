@@ -11,8 +11,16 @@ Nothing seen here is written anywhere. What the tracker finds is baked into the 
 without any tracker at all, this page finds it on its own. It asks about nothing else, a batch of twenty requests a second on a line at most, and a server
 that refuses, or keeps failing, is left out.
 
+Pages tell each other, on nostr. Each page listens on a few public relays for spend events (kind 30078, `t` pubkey-health-spend, `d` naming the output
+spent, a `spend` tag naming the transaction that spends it and a `height` tag, 0 in the mempool, with 12 bits of proof of work, NIP-13), from any key. An
+event proves nothing: one naming an output on this page's list is a hint, looked into on the servers like any change, so that a page shows a spend before
+its own subscribing reaches it, and never shows one the servers do not. When a page finds a spend that no event names yet as it is (the same transaction,
+and as much in a block or not), it waits a moment, 2 to 15 s, and if none has come by then, publishes one, under a key made for this page alone.
+
     ?live=off     no watching (the chip in the head then says only the tip the page was built at)
     ?watch=N      only the first N outputs of the list (to try it)
+    ?nostr=off    no listening on, or publishing to, relays; ?nostr=quiet listens but does not publish (as on this machine, 127.0.0.1, unless ?nostr=on)
+    ?relay=URL    on this machine only: that relay in place of the public ones (to try it against fake_relay.mjs)
 */
 (() => {
   "use strict";
@@ -21,10 +29,13 @@ that refuses, or keeps failing, is left out.
     if (query.get("live") === "off") return;
     const data = JSON.parse(document.getElementById("data").textContent);
     const packed = document.getElementById("watch");
-    if (data.watch && packed) start(data, packed.textContent.trim(), Number(query.get("watch")) || Infinity);
+    const here = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+    const nostr = query.get("nostr") || (here ? "quiet" : "on");                     // on | quiet | off
+    const relay = here && query.get("relay");
+    if (data.watch && packed) start(data, packed.textContent.trim(), Number(query.get("watch")) || Infinity, nostr, relay ? [relay] : null, here);
   });
 
-  function start(data, blob, limit) {
+  function start(data, blob, limit, nostr, relayList, here) {
     const RECORD = 74;                  // bytes per output: script hash 32, transaction 32, output 1, a flag 1, status 8
     const BATCH = 20, PAUSE = 1000;     // a batch of twenty requests, one a second, on a line: sent at that pace whatever the answer's delay
     const LOOK = 4;                     // history entries looked into, the newest first
@@ -47,6 +58,8 @@ that refuses, or keeps failing, is left out.
       byHash.get(hash).push(entry);
     }
     const hashes = [...byHash.keys()];
+    const byOutput = new Map();          // transaction:output → its entry, for what relays tell of
+    for (const scripts of byHash.values()) for (const entry of scripts) byOutput.set(`${entry.txid}:${entry.vout}`, entry);
 
     // who is left out, and until when
     const KEY = "sleeping-coins.left-out";
@@ -218,7 +231,7 @@ that refuses, or keeps failing, is left out.
     const found = new Map();             // transaction:output → { entry, spends: Map(transaction → { tx, height, lines, at, time }) }
     const SETTLE = 1500;                 // both lines tell of a change within a moment of each other: it is looked into once, after that
     const change = (entry, line) => {
-      entry.lines.add(line);
+      if (line) entry.lines.add(line);                                 // none: a relay told of it, and any line may be asked
       entry.due = Date.now() + SETTLE;
       if (!queue.includes(entry)) queue.push(entry);                 // and again whenever its status changes after: a spend in the mempool, mined
     };
@@ -233,7 +246,9 @@ that refuses, or keeps failing, is left out.
           if (item.tx_hash === entry.txid) continue;                                   // the one that made the output
           const raw = await line.call("blockchain.transaction.get", [item.tx_hash]);
           if (typeof raw !== "string" || !spends(raw, entry.txid, entry.vout)) continue;
-          return describe(addSpend(entry, item, line), history, line);
+          const record = addSpend(entry, item, line);
+          announce(record);
+          return describe(record, history, line);
         }
         if (entry.carried && show) show.gone(`${entry.txid.slice(0, 12)}:${entry.vout}`);   // last seen spent in the mempool, and nothing spends it now: not a spend
         entry.carried = false;
@@ -333,6 +348,8 @@ that refuses, or keeps failing, is left out.
         text = (watched < hashes.length ? `Watching ${nf(watched)} of ${nf(hashes.length)}` : `Watching all ${nf(hashes.length)}`)
              + ` outputs not known spent for a spend, on ${names(up)}` + (down.length ? `; back to ${names(down)} in a moment` : "");
       }
+      const told = relays.filter((relay) => relay.up).length;
+      if (told) text += ` · listening on ${told} nostr relay${told === 1 ? "" : "s"}` + (heard ? `, ${nf(heard)} spend${heard === 1 ? "" : "s"} told of` : "");
       show.state(text + (note ? ` · ${note}` : ""));
     }
 
@@ -374,6 +391,97 @@ that refuses, or keeps failing, is left out.
       }
     }
 
+    // nostr: spend events heard from relays, each a hint looked into on the servers; a spend found that no event names yet, published
+    const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.snort.social", "wss://offchain.pub",
+                    "wss://nostr.bitcoiner.social", "wss://nostr.data.haus"];
+    const KIND = 30078, TAG = "pubkey-health-spend", PREFIX = "pubkey.health:spend:", WORK = 12;
+    const SINCE = 90 * 86400, HINTS = 300;            // how far back to ask (older spends are in the page already), and how many hints looked into at most
+    const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+    const claims = new Map();            // transaction:output → [{ tx, height }] as events told of it
+    const seen = new Set(), timers = new Map(), sent = new Map();
+    let hints = 0, heard = 0;
+    const digest = async (text) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
+    const serial = (e) => JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content]);
+    const zeros = (id) => { let n = 0; for (const c of id) { const v = parseInt(c, 16); if (v) return n + Math.clz32(v) - 28; n += 4; } return n; };
+    const tagOf = (e, name) => (e.tags.find((t) => Array.isArray(t) && t[0] === name) || [])[1];
+
+    async function hear(e) {                       // an event from a relay: well formed, its work done, about an output on the list
+      if (!e || typeof e.id !== "string" || seen.has(e.id) || e.kind !== KIND || !Array.isArray(e.tags)) return;
+      seen.add(e.id);
+      if (tagOf(e, "t") !== TAG) return;
+      const m = /^pubkey\.health:spend:([0-9a-f]{64}):(\d+)$/.exec(tagOf(e, "d") || "");
+      const tx = tagOf(e, "spend"), height = Number(tagOf(e, "height"));
+      if (!m || !/^[0-9a-f]{64}$/.test(tx || "") || !Number.isInteger(height)) return;
+      const key = `${m[1]}:${m[2]}`, entry = byOutput.get(key);
+      if (!entry || zeros(e.id) < WORK) return;    // not watched here (spent before the build, or never on the list), or no work
+      try { if ((await digest(serial(e))) !== e.id) return; } catch { return; }
+      const said = claims.get(key) || [];
+      if (said.some((c) => c.tx === tx && (c.height > 0) === (height > 0))) return;
+      said.push({ tx, height });
+      claims.set(key, said);
+      heard++;
+      if (hints++ < HINTS) change(entry);           // looked into on the servers, as a change is
+    }
+    const named = (key, spend) => (claims.get(key) || []).some((c) => c.tx === spend.tx && (c.height > 0) === (spend.height > 0));
+
+    function announce(record) {                    // a spend found on the servers: published, after a moment, if no event names it as it is
+      if (nostr !== "on") return;
+      const key = `${record.entry.txid}:${record.entry.vout}`;
+      if (timers.has(key)) return;
+      const due = () => { const s = best(record); return s && !named(key, s) && sent.get(key) !== `${s.tx}:${s.height > 0}` ? s : null; };
+      if (!due()) return;
+      timers.set(key, setTimeout(async () => {
+        timers.delete(key);
+        const spend = due();
+        if (!spend) return;
+        sent.set(key, `${spend.tx}:${spend.height > 0}`);
+        try { publish(await event(key, spend)); } catch { sent.delete(key); }
+      }, 2000 + Math.random() * 13000));
+    }
+    let secret = null;
+    async function event(key, spend) {             // signed under this page's own key, with 12 bits of work
+      const signer = window.dormantVisit;
+      if (!signer) throw new Error("no signing");
+      while (!secret) { const d = BigInt("0x" + hex(crypto.getRandomValues(new Uint8Array(32)))); if (d > 0n && d < N) secret = d; }
+      const e = { pubkey: signer.xonly(secret), created_at: Math.floor(Date.now() / 1000), kind: KIND, content: "" };
+      const tags = [["d", PREFIX + key], ["t", TAG], ["spend", spend.tx], ["height", String(Math.max(0, spend.height || 0))]];
+      for (let nonce = 0; ; nonce++) {
+        e.tags = [...tags, ["nonce", String(nonce), String(WORK)]];
+        e.id = await digest(serial(e));
+        if (zeros(e.id) >= WORK) break;
+      }
+      e.sig = hex(await signer.sign(Uint8Array.from(e.id.match(/../g), (b) => parseInt(b, 16)), secret, crypto.getRandomValues(new Uint8Array(32))));
+      claims.set(key, [...(claims.get(key) || []), { tx: spend.tx, height: spend.height }]);
+      seen.add(e.id);
+      return e;
+    }
+
+    class Relay {                                  // one relay: asked once for the spend events, kept open for new ones
+      constructor(url) { this.url = url; this.socket = null; this.up = false; this.fails = 0; }
+      open() {
+        if (this.socket || !running || this.fails >= 3) return;
+        let socket;
+        try { socket = new WebSocket(this.url); } catch { this.fails++; return; }
+        this.socket = socket;
+        socket.onopen = () => {
+          this.up = true;
+          socket.send(JSON.stringify(["REQ", "spends", { kinds: [KIND], "#t": [TAG], since: Math.floor(Date.now() / 1000) - SINCE, limit: 1000 }]));
+        };
+        socket.onmessage = (m) => { try { const [word, , e] = JSON.parse(m.data); if (word === "EVENT") hear(e); } catch { /* not for us */ } };
+        socket.onclose = () => {
+          this.socket = null;
+          if (!this.up) this.fails++;
+          this.up = false;
+          if (running) setTimeout(() => this.open(), 30000 * (this.fails + 1));
+        };
+      }
+      send(e) { if (this.up) try { this.socket.send(JSON.stringify(["EVENT", e])); } catch { /* lost: the others have it */ } }
+      close() { const s = this.socket; this.socket = null; if (s) { s.onclose = null; try { s.close(); } catch { /* gone */ } } }
+    }
+    const relays = nostr === "off" || !window.crypto?.subtle ? [] : (relayList || RELAYS).map((url) => new Relay(url));
+    const publish = (e) => relays.forEach((relay) => relay.send(e));
+    if (here) window.sleepingNostr = { hear, event, publish, claims, announce, found };   // on this machine only: to try it
+
     // the pace: a tick ten times a second, in a thread of its own so that a tab in the background is not slowed
     function tick() {
       stand();
@@ -401,9 +509,11 @@ that refuses, or keeps failing, is left out.
     addEventListener("pagehide", () => {
       running = false;
       lines.forEach((line) => line.close());
+      relays.forEach((relay) => relay.close());
       if (ticker.terminate) ticker.terminate(); else clearInterval(ticker);
     });
     lines.forEach((line) => line.open());
+    relays.forEach((relay) => relay.open());
     tick();
   }
 })();
