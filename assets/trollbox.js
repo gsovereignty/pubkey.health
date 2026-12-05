@@ -8,6 +8,10 @@ and the names of those who write are read from theirs.
 Writing needs a key: one is made in this browser the first time something is sent, kept in its own storage, and used for nothing else (not the
 visit count's key). Nothing is sent until someone writes. Messages are text and shown as text, 280 characters at most, one every 15 seconds.
 
+Threads (NIP-10): ↩ on a message answers it, adding an `e` tag marked "reply" naming it and a `p` tag naming its writer; the note stays the root.
+A message is shown under the one its "reply" tag names (or, from clients that mark nothing, its last unmarked `e` tag), if the box has it; otherwise
+at the top level. Threads are ordered by their latest message, so the busiest sit at the bottom; replies within one by time, indented to four deep.
+
     ?troll=off     no box
     ?troll=on      on this machine (127.0.0.1), writing too: otherwise a page opened here reads but sends nothing
     ?relay=URL     on this machine only: that relay in place of the public ones (to try it against fake_relay.mjs)
@@ -69,7 +73,13 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
     Object.assign(sendButton, { type: "submit", title: "Send (Enter)", disabled: !canWrite });
     sendButton.setAttribute("aria-label", "Send");
     form.append(name, text, sendButton);                 // a form of two fields sends on Enter only if it has a submit button
-    body.append(log, state, form);
+    const replying = el("div", "troll-reply");          // "↩ replying to …  ✕", above the form while answering one message
+    const replyingTo = el("span"), cancel = el("button", "troll-cancel", "✕");
+    Object.assign(cancel, { type: "button", title: "Not a reply (Esc)" });
+    cancel.setAttribute("aria-label", "Cancel reply");
+    replying.append(replyingTo, cancel);
+    replying.hidden = true;
+    body.append(log, state, replying, form);
     box.append(head, body);
     host.appendChild(box);
 
@@ -81,7 +91,7 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
 
     // what is kept: messages by id, names by key, this browser's key and name
     const messages = new Map(), names = new Map(), asked = new Set();
-    let me = null, lastSent = 0, unseen = 0;
+    let me = null, lastSent = 0, unseen = 0, replyTo = null;
     const loadedAt = Math.floor(Date.now() / 1000);
     try { me = JSON.parse(localStorage.getItem(STORE) || "null"); } catch { me = null; }
     if (me && !/^[0-9a-f]{64}$/.test(me.key || "")) me = null;
@@ -89,14 +99,52 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
 
     const who = (pubkey) => names.get(pubkey) || pubkey.slice(0, 8);
     const clock = (at) => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    // threads: each message under its parent if the box has it, else at the top; threads by latest activity, replies by time
+    function threads() {
+      const kids = new Map(), top = [];
+      for (const m of messages.values()) {
+        if (m.parent && m.parent !== m.id && messages.has(m.parent)) {
+          if (!kids.has(m.parent)) kids.set(m.parent, []);
+          kids.get(m.parent).push(m);
+        } else top.push(m);
+      }
+      const latest = new Map(), seenAt = new Set();
+      const last = (m) => {
+        if (latest.has(m.id)) return latest.get(m.id);
+        if (seenAt.has(m.id)) return m.created_at;     // no loops, whatever the tags say
+        seenAt.add(m.id);
+        let at = m.created_at;
+        for (const k of kids.get(m.id) || []) at = Math.max(at, last(k));
+        latest.set(m.id, at);
+        return at;
+      };
+      for (const list of kids.values()) list.sort((a, b) => a.created_at - b.created_at);
+      top.sort((a, b) => last(a) - last(b) || a.created_at - b.created_at);
+      const out = [], placed = new Set();
+      const walk = (m, depth) => {
+        if (placed.has(m.id)) return;
+        placed.add(m.id);
+        out.push([m, depth]);
+        for (const k of kids.get(m.id) || []) walk(k, depth + 1);
+      };
+      for (const m of top) walk(m, 0);
+      return out.slice(-KEEP);
+    }
     function render() {
       const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
       log.textContent = "";
-      const shown = [...messages.values()].sort((a, b) => a.created_at - b.created_at).slice(-KEEP);
-      for (const m of shown) {
-        const li = el("li", me && m.pubkey === me.pub ? "mine" : "");
+      for (const [m, depth] of threads()) {
+        const li = el("li", [me && m.pubkey === me.pub ? "mine" : "", depth ? "sub" : "", replyTo?.id === m.id ? "target" : ""].filter(Boolean).join(" "));
+        li.style.setProperty("--d", Math.min(depth, 4));
         li.title = new Date(m.created_at * 1000).toLocaleString();
         li.append(el("time", null, clock(m.created_at)), el("b", null, who(m.pubkey)), el("span", null, m.content));
+        if (canWrite) {
+          const answer = el("button", "troll-re", "↩");
+          Object.assign(answer, { type: "button", title: `Reply to ${who(m.pubkey)}` });
+          answer.setAttribute("aria-label", `Reply to ${who(m.pubkey)}`);
+          answer.addEventListener("click", () => aim(m));
+          li.appendChild(answer);
+        }
         log.appendChild(li);
       }
       count.textContent = messages.size ? ` ${messages.size}` + (!open && unseen ? ` · ${unseen} new` : "") : "";
@@ -146,11 +194,30 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
       }
       if (e.kind !== 1) return;
       if (e.id === NOTE || !e.tags.some((t) => t[0] === "e" && t[1] === NOTE)) return;
-      messages.set(e.id, { id: e.id, pubkey: e.pubkey, created_at: e.created_at, content: e.content.slice(0, 1000) });
+      messages.set(e.id, { id: e.id, pubkey: e.pubkey, created_at: e.created_at, content: e.content.slice(0, 1000), parent: parentOf(e) });
       if (!open && e.created_at > loadedAt) unseen++;
       wantName(e.pubkey);
       render();
     }
+
+    // NIP-10: the parent is the `e` tag marked "reply"; failing that, from clients that mark nothing, the last of several unmarked ones. The note is no parent.
+    function parentOf(e) {
+      const es = e.tags.filter((t) => t[0] === "e" && /^[0-9a-f]{64}$/.test(t[1] || ""));
+      let parent = (es.find((t) => t[3] === "reply") || [])[1];
+      if (!parent && !es.some((t) => t[3] === "root" || t[3] === "mention")) { const plain = es.filter((t) => !t[3]); if (plain.length > 1) parent = plain[plain.length - 1][1]; }
+      return parent && parent !== NOTE ? parent : null;
+    }
+
+    // answering one message: the bar above the form says which, ✕ or Esc stops
+    function aim(m) {
+      replyTo = m ? { id: m.id, pubkey: m.pubkey } : null;
+      replying.hidden = !replyTo;
+      replyingTo.textContent = replyTo ? `↩ replying to ${who(m.pubkey)}: ${m.content.slice(0, 40)}${m.content.length > 40 ? "…" : ""}` : "";
+      render();
+      if (replyTo) text.focus();
+    }
+    cancel.addEventListener("click", () => { aim(null); text.focus(); });
+    text.addEventListener("keydown", (event) => { if (event.key === "Escape" && replyTo) { event.preventDefault(); aim(null); } });
 
     // writing
     async function sign(kind, tags, content) {
@@ -187,8 +254,12 @@ Signing is visit.js's BIP-340; what the relays send is checked to hash to its id
           send(["EVENT", profile]);
           take(profile);
         }
-        const e = await sign(1, [["e", NOTE, "", "root"], ...(AUTHOR ? [["p", AUTHOR]] : [])], said);
+        const tags = [["e", NOTE, "", "root"]];
+        if (replyTo) tags.push(["e", replyTo.id, "", "reply"]);
+        for (const key of new Set([AUTHOR, replyTo?.pubkey].filter(Boolean))) tags.push(["p", key]);
+        const e = await sign(1, tags, said);
         send(["EVENT", e]);
+        if (replyTo) aim(null);
         take(e);
         status();
       } catch (error) { status(`not sent: ${error.message || error}`); }

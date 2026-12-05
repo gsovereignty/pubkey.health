@@ -407,7 +407,11 @@ localStorage as `pubkey-health.troll`, not the visit key), signs with
 `visit.js`'s BIP-340, and publishes a name given in the box as that key's
 profile. Text is shown as text, 280 characters a message, one every 15
 seconds. What relays send is checked to hash to its id and to name the
-note. The box folds to its head, and remembers. `?troll=off` hides it; on
+note. Messages are threaded as NIP-10 replies: ↩ on a message answers
+it (an `e` tag marked `reply` naming it, a `p` tag naming its writer, the
+note still the root), and each message is shown indented under the one it
+answers, if the box has it; threads are ordered by their latest message.
+The box folds to its head, and remembers. `?troll=off` hides it; on
 this machine it reads but does not write unless `?troll=on`, and
 `?relay=ws://127.0.0.1:8790&note=<id>&author=<key>` points it at
 `fake_relay.mjs` and a note of your own, to try it.

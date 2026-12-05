@@ -283,7 +283,17 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .troll.shut .troll-head{border-bottom:0}
 .sc .troll.shut .troll-body{display:none}
 .sc .troll-log{list-style:none;margin:0;padding:6px 10px;height:360px;overflow-y:auto;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
-.sc .troll-log li{padding:2px 0}
+.sc .troll-log li{position:relative;padding:2px 18px 2px calc(var(--d,0) * 12px)}
+.sc .troll-log li.sub{border-left:1px solid var(--line);margin-left:calc(var(--d,0) * 12px - 12px);padding-left:11px}
+.sc .troll-log li.target{background:var(--soft)}
+.sc .troll-re{position:absolute;right:0;top:1px;font:inherit;font-size:12px;color:var(--muted);background:transparent;border:0;padding:0 2px;cursor:pointer;opacity:0}
+.sc .troll-log li:hover .troll-re,.sc .troll-re:focus{opacity:1}
+.sc .troll-re:hover{color:var(--accent)}
+.sc .troll-reply{display:flex;justify-content:space-between;gap:8px;padding:3px 10px;font-size:11px;color:var(--accent);border-top:1px solid var(--line);overflow:hidden;white-space:nowrap}
+.sc .troll-reply span{overflow:hidden;text-overflow:ellipsis}
+.sc .troll-reply[hidden]{display:none}
+.sc .troll-cancel{font:inherit;font-size:11px;color:var(--muted);background:transparent;border:0;padding:0;cursor:pointer}
+.sc .troll-cancel:hover{color:var(--accent)}
 .sc .troll-log time{color:var(--muted);margin-right:6px}
 .sc .troll-log b{font-weight:500;color:var(--accent);margin-right:6px}
 .sc .troll-state{margin:0;padding:2px 10px;color:var(--muted);font-size:11px;border-top:1px solid var(--line)}
