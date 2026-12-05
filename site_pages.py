@@ -74,7 +74,8 @@ def spends(data, rows, watch=""):
     spends in the mempool come from the servers the page watches, and go in a
     box of their own above the list, hidden while there are none.
     """
-    tip = f'<span class="tip">[ TIP {data["tip"]:,} ]</span>' if data.get("tip") else ""
+    tip = (f'<span class="tip" data-built="{data["tip"]}">[ TIP {data["tip"]:,} ]</span>'      # live.js makes it LIVE, SYNCING or OFFLINE
+           if data.get("tip") else "")
     windows = "".join(f'<div class="cell" data-window="{seconds}"><span>// MOVED_{name}</span><b>— BTC</b><small>&nbsp;</small></div>'
                       for name, seconds in (("24H", 86400), ("7D", 7 * 86400), ("30D", 30 * 86400), ("1Y", 365 * 86400)))
     follow = ('<details class="follow"><summary>[ FOLLOW ME ]</summary><div class="menu">'

@@ -11,7 +11,7 @@ Nothing seen here is written anywhere. What the tracker finds is baked into the 
 without any tracker at all, this page finds it on its own. It asks about nothing else, a batch of twenty requests a second on a line at most, and a server
 that refuses, or keeps failing, is left out.
 
-    ?live=off     no watching
+    ?live=off     no watching (the chip in the head then says only the tip the page was built at)
     ?watch=N      only the first N outputs of the list (to try it)
 */
 (() => {
@@ -74,13 +74,14 @@ that refuses, or keeps failing, is left out.
         this.nextAt = this.pingAt = this.retryAt = 0;
         this.next = 0;
         this.failing = [0, 0];           // lines that came to nothing: [how many, the first when]
+        this.tip = 0;                         // the height of the newest block the server has told of
       }
 
       open() {
         if (this.socket || isOut(this.url)) return;
         this.state = "opening";                // from the beginning again: a new line is told nothing
         this.said = new Map();
-        this.sent = this.at = 0;
+        this.sent = this.at = this.tip = 0;
         this.flights = [];
         let socket;
         try { socket = new WebSocket(this.url); } catch { return this.fail("it cannot be opened"); }
@@ -90,6 +91,7 @@ that refuses, or keeps failing, is left out.
           clearTimeout(giveUp);
           this.state = "up";
           this.nextAt = this.pingAt = 0;
+          this.call("blockchain.headers.subscribe", []).then((header) => { this.tip = Math.max(this.tip, (header && header.height) || 0); }, () => {});
         }, (error) => { clearTimeout(giveUp); this.fail(String(error)); });
         socket.onmessage = (event) => this.take(event.data);
         socket.onclose = () => this.lost();
@@ -122,6 +124,7 @@ that refuses, or keeps failing, is left out.
           if (!reply || typeof reply !== "object") continue;
           if (reply.method) {                                      // a notification: a script changed, a new block
             if (reply.method === "blockchain.scripthash.subscribe") this.heard(reply.params[0], reply.params[1], true);
+            else if (reply.method === "blockchain.headers.subscribe") this.tip = Math.max(this.tip, (reply.params[0] && reply.params[0].height) || 0);
             continue;
           }
           const waiting = this.waiting.get(reply.id);
@@ -333,6 +336,44 @@ that refuses, or keeps failing, is left out.
       show.state(text + (note ? ` · ${note}` : ""));
     }
 
+    // the chip in the head: whether the page is caught up with the servers' tip. LIVE once some line has every output subscribed and no
+    // spend is waiting to be looked into; SYNCING while it is getting there; OFFLINE with no line up, at the tip the page was built at
+    const chips = [...document.querySelectorAll(".tip[data-built]")];
+    let chipWas = "";
+    function renderChip() {
+      if (!chips.length) return;
+      const built = Number(chips[0].dataset.built) || 0;
+      const up = lines.filter((line) => line.state === "up");
+      const tip = Math.max(0, ...up.map((line) => line.tip));
+      const watched = Math.max(0, ...up.map((line) => line.at));
+      const looking = queue.length + (busy ? 1 : 0);
+      let sync, label, title;
+      if (!up.length) {
+        sync = "off";
+        label = `OFFLINE · TIP ${nf(built)}`;
+        title = `No line to an Electrum server: the list is as the page was built, at block ${nf(built)}.`;
+      } else if (!tip || watched < hashes.length || looking) {
+        sync = "sync";
+        label = `SYNCING ${Math.floor((100 * watched) / Math.max(1, hashes.length))}%` + (tip ? ` · TIP ${nf(tip)}` : "");
+        title = `Subscribed ${nf(watched)} of ${nf(hashes.length)} outputs not known spent on ${up.map((line) => line.name).join(" and ")}`
+              + (looking ? `; ${nf(looking)} change${looking === 1 ? "" : "s"} being looked into` : "")
+              + `. The page was built at block ${nf(built)}.`;
+      } else {
+        sync = "live";
+        label = `LIVE · TIP ${nf(tip)}`;
+        title = `Caught up to block ${nf(tip)}: every one of ${nf(hashes.length)} outputs not known spent is watched on `
+              + `${up.map((line) => line.name).join(" and ")}, and a new spend shows as soon as a server tells of it. The page was built at block ${nf(built)}.`;
+      }
+      const now = sync + label + title;
+      if (now === chipWas) return;
+      chipWas = now;
+      for (const chip of chips) {
+        chip.dataset.sync = sync;
+        chip.title = title;
+        chip.innerHTML = `[ <i class="dot" aria-hidden="true"></i>${label} ]`;
+      }
+    }
+
     // the pace: a tick ten times a second, in a thread of its own so that a tab in the background is not slowed
     function tick() {
       stand();
@@ -350,6 +391,7 @@ that refuses, or keeps failing, is left out.
       }
       if (!busy && queue.length && Date.now() >= queue[0].due) busy = look(queue.shift()).finally(() => { busy = null; });
       renderState();
+      renderChip();
     }
     let ticker;
     try {

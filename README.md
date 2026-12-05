@@ -259,8 +259,15 @@ stops blinking when the system asks for reduced motion.
 **The home page's head.** The home page has no header and no menus: the
 other pages keep theirs, and are reached from there by their addresses.
 It opens on the heading "> GENESIS-ERA COINS > ARE MOVING TO SAFETY",
-level with the chain tip on record (written in at build time) and the
-buttons at the top right;
+level with a chip for the connection to the Electrum servers and the
+buttons at the top right. The chip is written in at build time as
+"[ TIP n ]", the chain tip on record, and `live.js` keeps it current:
+"● SYNCING n% · TIP n" (the dot blinking) while the page subscribes its
+outputs, "● LIVE · TIP n" once some line has every output subscribed and
+no spend is still being looked into, with n the newest block the servers
+have told of (`blockchain.headers.subscribe` on each line), and
+"○ OFFLINE · TIP n" with no line up, n then the tip the page was built at.
+Hovering it says which servers, how far, and the build's block;
 directly below it a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
 utxo-filter --since genesis --until 2011-01-01 --script p2pk`; and four boxes with the value moved in
 the last 24 hours, 7 days, 30 days and 365 days, each with its count of outputs. `spends.js` works those out

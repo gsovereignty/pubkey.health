@@ -180,7 +180,13 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .shell.top{justify-content:flex-end}
 .sc .shell.cmd{margin:-10px 0 22px}
 .sc .shell.cmd>span{white-space:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
-.sc .shell .tip{color:var(--accent);text-shadow:0 0 6px var(--accent-glow)}
+.sc .shell .tip{color:var(--accent);text-shadow:0 0 6px var(--accent-glow);white-space:nowrap;cursor:default}
+.sc .tip .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 6px 1px 0;vertical-align:middle;background:currentColor;box-shadow:0 0 6px currentColor}
+.sc .tip[data-sync="live"]{color:var(--fg);text-shadow:0 0 6px var(--glow)}
+.sc .tip[data-sync="sync"] .dot{animation:sc-blink 1.06s steps(1) infinite}
+.sc .tip[data-sync="off"]{color:var(--muted);text-shadow:none}
+.sc .tip[data-sync="off"] .dot{background:transparent;box-shadow:none;border:1px solid currentColor;box-sizing:border-box}
+@media (prefers-reduced-motion:reduce){.sc .tip[data-sync="sync"] .dot{animation:none;opacity:.6}}
 .sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:18px 0 22px;text-shadow:0 0 14px var(--glow)}
 .sc h1.hero::before{content:none}
 .sc .moved{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);margin:0 0 22px}
