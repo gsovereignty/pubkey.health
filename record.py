@@ -17,7 +17,7 @@ from proof import ProofError
 
 log = logging.getLogger("tracker")
 
-LINES = 2                              # subscription lines, on servers run by different people
+LINES = 2                              # subscription lines by default for a Tracker made in code (the tests); tracker.py's own runs hold six
 PAUSE = 1.0                            # seconds between batches on a line
 BATCH = 20                             # requests to a line at a time
 CHUNK = 2016                           # headers in one answer

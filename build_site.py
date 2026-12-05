@@ -187,8 +187,9 @@ def figures(rows, meta, live):
 
 
 WATCH = 74                # bytes per output in what the home page watches itself: script hash 32, transaction 32, output 1, a flag 1, status 8
-SERVERS = ["wss://blackie.c3-soft.com:57004", "wss://btc.electroncash.dk:60004", "wss://e.keff.org:50004",
-           "wss://fulcrum.grey.pw:51004", "wss://e2.keff.org:50004"]   # who the open page may talk to, best first: secure WebSockets, and a certificate a browser takes
+SERVERS = ["wss://blackie.c3-soft.com:57004", "wss://btc.electroncash.dk:60004", "wss://fulcrum.grey.pw:51004",
+           "wss://electrum.jhoenicke.de:50010", "wss://bitcoinserver.nl:50004", "wss://electrum.petrkr.net:50004",
+           "wss://e.keff.org:50004", "wss://e2.keff.org:50004"]   # who the open page shares its watching out over: secure WebSockets a browser takes (README)
 
 
 def watchlist(rows, said):

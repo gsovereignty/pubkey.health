@@ -42,12 +42,13 @@ repository's `mint_pre2011.py`.
 | the site's local copy | `python3 -m http.server` | LaunchAgent `local.sleeping-coins-site` | http://127.0.0.1:8767, loopback only | `data/logs/site.log` |
 
 **Updating the site's data.** The tracker does not run all the time.
-`./update.sh` runs `tracker.py --once`: it opens two lines to public
-Electrum servers, subscribes every watched output on each, proves and
-records every spend made since the last run (a status other than the one
-kept for a script is a change to look into), writes `site/` once, and
-stops. Subscribing goes at a batch of twenty a second, so a run takes
-about half an hour; it logs its progress once a minute. Then `update.sh`
+`./update.sh` runs `tracker.py --once`: it opens six lines to public
+Electrum servers, shares the watched outputs out between them (each on two
+servers of different operators), proves and records every spend made
+since the last run (a status other than the one last said of a script is
+a change to look into), writes `site/` once, and stops. Each line
+subscribes at most a batch of twenty a second, so a run takes some ten
+minutes; it logs its progress once a minute. Then `update.sh`
 publishes (`./publish.sh`); `./update.sh --no-publish` leaves that to
 you. The daily re-check is left out of these runs (`python3 tracker.py --recheck` does it on its own). If the tracker has not caught up within two hours it writes the site
 from what it has, exits 1, and nothing is published. Between runs, the
@@ -151,13 +152,23 @@ Nothing already known spent is asked about again. The tests assert it: in
 the script, or the spending transaction, of the output known spent from the
 start.
 
-**Two lines.** Two lines are held open, each to a server run by different
-people (Blockstream's and Bitaroo's at present). Each subscribes every
-watched script, twenty requests at a time and a batch a second — the best
-part of an hour for the whole list, a round trip to the server coming on
-top of each batch — and then says `server.ping`
-every 60 seconds, since a server closes a silent line after two minutes. A
-line that is lost is opened again and everything on it subscribed again.
+**The lines.** Six lines are held open (`--lines`), each to its own
+server, the first six of `CANDIDATES` in `tracker.py` that are not left
+out. The watchlist is shared out between them: a line takes the next
+batch of twenty when it is ready for one, at most a batch a second, so a
+quick server takes more and a slow one less. Every script goes first on
+whichever line is free, then a second time on a line to another operator
+(the last two labels of the server's name), so what one server says is
+checked by another's; the whole list is on two lines in some ten minutes,
+where two lines that each subscribed all of it took half an hour. A line
+then says `server.ping` every 60 seconds, since a server closes a silent
+line after two minutes. A line that is lost gives its scripts back, and
+the lines still open take them up.
+
+The candidates beyond the first seven were found on 5 December 2026 among
+the peers the known servers name (`server.peers.subscribe`), and each gave
+the same status as the record for twenty watched scripts: Fulcrum,
+ElectrumX and electrs all reckon a script's status alike.
 
 **The first time, and later starts.** The first time it runs, the history
 of every watched script is asked once, of the other servers (thirteen
@@ -166,16 +177,18 @@ taken. What each subscription returns — the status, a hash of the script's
 history — is kept per server (`says`). On a later start a line only
 subscribes again, and a script whose status is not the one kept is asked
 about: so a change that came while the tracker was down is found at start,
-and no history is asked for again. What a line pushes goes on record only
+and no history is asked for again. A script shared out to a server that has
+never said anything of it is compared with what any server last said of
+it (`says`, the latest). What a line pushes goes on record only
 once what it says is settled, and what the sweep finds to settle is on
 record until it is, so a stop in between loses nothing: the next start
 finds the one changed on subscribing again, and takes up the other. Once
-both lines have subscribed everything, what the two say of each script is
-compared.
+every script is on its two lines, what the two say of each is compared.
 
 **A change.** Pushed by a line, found on subscribing again, by the first
 sweep or by the re-check, it goes the same way: the history of the script
-is asked of each open line. If the two tell different histories, it is
+is asked of the two lines it is on (or of two open lines, if it is on
+fewer). If the two tell different histories, it is
 asked again after 20, 40, 60, 90, 120 and 180 seconds and, still so, the
 output is flagged. Otherwise every transaction in the history that is not
 one of those that made the watched outputs is read (each asked for once,
@@ -200,9 +213,9 @@ and a spend proved above where they parted is reverted and asked about
 again. Once an hour the tip is asked for, whether or not anything was
 pushed.
 
-**The re-check.** Once a day, a day after the sweep, with both lines
-watching, the history of every watched script is asked again on each
-line, a batch at a time between everything else, and what the lines say
+**The re-check.** Once a day, a day after the sweep, once every script is
+on its lines, the history of every watched script is asked again of the
+two lines it is on, a batch at a time between everything else, and what the lines say
 is compared with each other and with the record. Anything the record
 does not have goes the way of a
 change — a spend in the mempool that has been mined, with no line saying
@@ -335,9 +348,17 @@ it has heard the script, and otherwise worked out from the history the
 starting data was built on (`--indexer`, `data/indexer.sqlite`; the status
 is the SHA-256 of "transaction:height:" for each entry of the history, as
 ElectrumX forms it, and every server gives the same). `assets/live.js`
-subscribes them in the browser, on two public servers that a browser can
-speak to over a secure WebSocket, a batch of twenty requests a second on a
-line, the largest first: the whole list in about half an hour. A status
+subscribes them in the browser, on every public server that a browser can
+speak to over a secure WebSocket (up to eight), a batch of twenty requests
+a second on a line at most, the largest first. The work is shared out as
+it goes: a line takes the next batch when it has fewer than two waiting
+for an answer, so a quick server takes more and a slow one less. First
+every script once, on whichever line is free, then each a second time on
+a server of another operator (the last two labels of its name: keff.org's
+two count as one), so one server's word is checked by another's. A line
+lost gives its scripts back to the rest. With seven servers the whole
+list is watched once in about five minutes (it was half an hour on two),
+and on two servers a few minutes after. A status
 other than the one the page carries — on subscribing, or pushed afterwards
 — is a spend to look into. The history and the transaction are read from
 the server, the transaction is checked to have the output among its
@@ -348,16 +369,26 @@ what the page carries, and is looked into whatever the servers say, so
 the page finds the spend itself (in the mempool still, in a block, or
 replaced), or nothing if it dropped out. A muted line under the list says how far the watching has got.
 
-Of the public servers, only five addresses took a browser this day:
-`blackie.c3-soft.com:57004` and `btc.electroncash.dk:60004` hold the
-lines, with `e.keff.org`, `fulcrum.grey.pw` and `e2.keff.org` standing by.
-They are `SERVERS` in `build_site.py`, written into the home page for
-`live.js` to read and named on the About page, which tells visitors that
-the connection is made by their own browser.
-The rest have no WebSocket port, or a certificate a browser will not
-take. Each open page holds two lines and subscribes everything on both;
-a server that refuses, asks to be asked more slowly, or keeps failing is
-left out for hours by that browser. Nothing seen here is written
+The servers were found on 5 December 2026 by asking the known ones for
+their peers (`server.peers.subscribe`: 422 hosts, 307 answering on
+mainnet), reading each one's `server.features` for a WebSocket port, and
+opening every named host's advertised port, and 50004, from a browser.
+Eight took a browser: `blackie.c3-soft.com:57004`,
+`btc.electroncash.dk:60004`, `fulcrum.grey.pw:51004`,
+`electrum.jhoenicke.de:50010`, `bitcoinserver.nl:50004`,
+`electrum.petrkr.net:50004`, `e.keff.org:50004` and `e2.keff.org:50004`.
+About ninety more name a secure WebSocket port on a bare IP address (most
+of them one ElectrumX 1.19.0 fleet on Google Cloud), which no browser
+certificate covers; the rest have no WebSocket port, or a certificate a
+browser will not take. `btc.electroncash.dk:50004` and
+`blackie.c3-soft.com:50004` answer, but for Bitcoin Cash: a line whose tip
+is more than six blocks from the median of the others' (with three or more
+up) is left out for a day, so a server on another chain, or far behind,
+cannot be used. The eight are `SERVERS` in `build_site.py`, written into
+the home page for `live.js` to read and named on the About page, which
+tells visitors that the connection is made by their own browser. A server
+that refuses, asks to be asked more slowly, or keeps failing is left out
+for hours by that browser. Nothing seen here is written
 anywhere, and it is the servers' word, not proved: the rest of the site
 is as it was written. `?live=off` turns the watching off, and
 `?watch=200` watches only the first 200 outputs.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The tracker: watch what is believed unspent, prove each spend, and keep the site rebuilt.
 
-    python3 tracker.py --once           # catch up: subscribe everything, settle what changed, write the site, exit (about half an hour)
+    python3 tracker.py --once           # catch up: subscribe everything, settle what changed, write the site, exit (some ten minutes)
     python3 tracker.py                  # run until stopped, keeping the site rebuilt
     python3 tracker.py --recheck        # ask every watched script's history again, from both lines, and exit
     python3 tracker.py --smoke          # one real recent spend through the four checks, and exit
@@ -11,8 +11,13 @@ Nothing here needs a node. data/starting.sqlite says what was known; this
 asks public Electrum servers only about the outputs it calls unspent or in
 the mempool (the watchlist, which only shrinks) and about block headers.
 
-Two lines, to servers run by different people, subscribe every watched
-script (Line). The first time it runs, the history of each is asked once,
+Lines to several servers share the watched scripts out (Line, `--lines`,
+six by default): each line takes the next batch when it is ready for one,
+so a quick server takes more and a slow one less; every script goes first
+on one line, then on a second to another operator, so that what one server
+says is checked by another's. A line lost gives its scripts back to the
+rest. A server new to a script is compared with what any server last said
+of it: they all reckon a script's status alike. The first time it runs, the history of each is asked once,
 to catch any spend since the answers were taken; from then on the status a
 subscription returns is kept per server, and a later start has only to
 subscribe again and compare. What a line pushes — a script changed, a new
@@ -23,7 +28,7 @@ the mempool first, then confirmed; reverted if it leaves the chain; expired
 if it leaves the mempool unspent. Every event is a row in `events` and a
 line in the log. When two servers disagree the output is flagged and
 nothing is published as settled until they agree. Once a day every watched
-script's history is asked again from both lines, and the two compared.
+script's history is asked again from the two lines it is on, and the two compared.
 
 Being a good guest: a batch of at most 20 requests a second on a line, and
 a server that refuses, asks to be asked more slowly, or hands over headers
@@ -50,7 +55,23 @@ from watching import Watching
 
 log = logging.getLogger("tracker")
 
-CANDIDATES = list(DEFAULT_SERVERS)     # who may be asked, best first: the first two standing hold the subscriptions
+CANDIDATES = list(DEFAULT_SERVERS) + [   # who may be asked, best first: the first `--lines` standing hold the subscriptions. Found on 5 December 2026
+    "fulcrum.grey.pw:51002", "electrum.emzy.de:50002", "electrum.jhoenicke.de:50002",        # among the peers the known servers name, each giving the
+    "bitcoinserver.nl:50002", "electrum.petrkr.net:50002", "electrum.loyce.club:50002",     # same status as the record for twenty watched scripts
+    "fulcrum.sethforprivacy.com:50002", "bitcoin.mullvad.net:5010", "btc.reichster.de:50002",
+    "electrum.bitrefill.dev:50002", "fulcrum-core.1209k.com:50002", "electrum.legalise.it:50002"]
+CANDIDATES = [name for at, name in enumerate(CANDIDATES) if name not in CANDIDATES[:at]]
+SPREAD = 2                             # lines each script is subscribed on, to different operators
+SCAN = 5000                            # scripts looked at, at most, for one batch of the second pass
+TRACKER_LINES = 6                      # lines the tracker holds by default
+
+
+def operator(name):
+    """Who runs a server, near enough: the last two labels of its name (e.keff.org and e2.keff.org are one); an address or the loopback is its own."""
+    host = split(name)[0]
+    if host == "localhost" or ":" in host or host.replace(".", "").isdigit():
+        return name
+    return ".".join(host.split(".")[-2:])
 
 
 class Line:
@@ -63,7 +84,12 @@ class Line:
 
     def __init__(self, tracker, index):
         self.t, self.index = tracker, index
-        self.server, self.feed, self.state, self.done, self.extra = None, None, "new", 0, deque()
+        self.server, self.feed, self.state, self.extra = None, None, "new", deque()
+        self.pending, self.mine = set(), set()     # scripts sent on this line and not answered yet; and answered: subscribed here
+
+    @property
+    def done(self):
+        return len(self.mine)
 
     def start(self):
         threading.Thread(target=self.hold, daemon=True, name=f"line {self.index}").start()
@@ -75,7 +101,8 @@ class Line:
                 time.sleep(1)
                 continue
             feed = Feed(*split(name), fingerprint=self.t.pins.get(name), notices=self.t.inbox, timeout=self.t.wait, tls=self.t.tls)
-            self.server, self.feed, self.state, self.done = name, feed, "opening", 0
+            self.t.release(self)                  # a new line is told nothing: what the last one had goes back to be shared out
+            self.server, self.feed, self.state = name, feed, "opening"
             try:
                 feed.open(self.t.wait)
                 tip = feed.one("blockchain.headers.subscribe")
@@ -95,11 +122,12 @@ class Line:
             except (ConnectionError, OSError, ElectrumError) as e:
                 log.warning("%s: the line is lost while subscribing (%s); opening it again", name, e)
                 feed.drop(str(e))
+                self.t.release(self)
                 self.t.unreachable(name, f"its line was lost while subscribing ({str(e)[:80]})")
                 self.feed = None
                 continue
             self.state, opened = "watching", time.time()
-            log.info("%s: watching %d scripts (%s)", name, self.done, feed.version)
+            log.info("%s: watching %d scripts, its share (%s)", name, self.done, feed.version)
             self.t.compared()
             failed = None
             try:
@@ -112,6 +140,7 @@ class Line:
                     log.warning("%s: the line is lost after %d s (%s); opening it again in %d s", name, time.time() - opened,
                                 feed.down or failed, self.t.retry)
                 feed.drop("done with this line")
+                self.t.release(self)
                 self.feed, self.state = None, "waiting"
             if lost:
                 self.t.unreachable(name, f"its line was lost after {time.time() - opened:.0f} s")     # thrice in ten minutes: traded for another for an hour
@@ -119,31 +148,36 @@ class Line:
 
     def subscribe(self, batch):
         """Subscribe `batch` of scripts on this line; what it says of them goes on record."""
-        self.t.heard(batch, self.feed.call([("blockchain.scripthash.subscribe", (h,)) for h in batch]), self.server, False)
+        answers = self.feed.call([("blockchain.scripthash.subscribe", (h,)) for h in batch])
+        self.t.heard(batch, answers, self.server, False)
+        self.t.took(self, batch)
 
     def subscribe_all(self):
-        """Tell the line every script on the watchlist, a batch at a time.
+        """Take this line's share of the watchlist, a batch at a time, until nothing is left to share out.
 
         A later start needs only this and the comparison `heard` makes
         with the status kept from before.
         """
-        with self.t.lock:
-            scripts = sorted(self.t.watch)
-        for at in range(0, len(scripts), BATCH):
+        while self.t.running:
             if self.t.line_servers[self.index] != self.server or self.t.left(self.server):
                 return
-            batch = [h for h in scripts[at:at + BATCH] if h in self.t.watch]
-            if batch:
-                self.subscribe(batch)
-            self.done = at + len(batch)
+            batch = self.t.pull(self, self.t.batch)
+            if not batch:
+                return
+            self.subscribe(batch)
             time.sleep(self.t.pause)
 
     def idle(self):
-        ping_at = time.time() + self.t.ping_every
+        ping_at, pull_at = time.time() + self.t.ping_every, time.time() + self.t.pause
         while (self.t.running and self.feed.down is None and self.t.line_servers[self.index] == self.server
                and not self.t.left(self.server)):
             while self.extra:
                 self.subscribe([self.extra.popleft()])
+            if time.time() >= pull_at:           # what a lost line gave back, or a script watched again: taken up by whoever is free
+                pull_at = time.time() + self.t.pause
+                batch = self.t.pull(self, self.t.batch)
+                if batch:
+                    self.subscribe(batch)
             if time.time() >= ping_at:
                 self.feed.one("server.ping")
                 ping_at = time.time() + self.t.ping_every
@@ -170,6 +204,7 @@ class Tracker(Record, Watching):
         self.disputed, self.recheck_every, self.follow_every, self.lookback = DISPUTED, RECHECK_EVERY, FOLLOW_EVERY, LOOKBACK
         self.inbox, self.running, self.dirty, self.rebuild_at, self.rebuild_every = queue.Queue(), True, False, 0.0, REBUILD_EVERY
         self.skip_recheck = False
+        self.batch = BATCH                       # scripts a line takes at a time
         self.once_limit, self.quiet_for = 2 * 3600, 5.0    # --once: how long to wait at most to catch up, and how quiet it must be before it goes
         self.building = threading.Event()  # set while the site is being written, in a thread of its own
         self.lines, self.spares, self.used, self.local = [], {}, Counter(), threading.local()
@@ -182,9 +217,84 @@ class Tracker(Record, Watching):
         self.pushed = {}                  # what the lines have pushed and what they say is not settled yet: off the record until it is
         self.load()
         self.line_servers = self.assign(json.loads(self.get("lines", "[]")))
+        self.ref = {h: status for h, status in self.db.execute("SELECT scripthash, status FROM says ORDER BY rowid")}   # the last any server said
         self.watch = {}
         for txid, vout, h in self.db.execute("SELECT txid, vout, scripthash FROM outputs WHERE watched=1 ORDER BY scripthash, txid, vout"):
             self.watch.setdefault(h, []).append((txid, vout))
+        self.order = sorted(self.watch)          # the order scripts are shared out in
+        self.cover = {h: set() for h in self.order}  # script → the lines it is sent on, answered or not
+        self.first = self.second = 0             # how far each pass has got through `order`
+        self.compared_done = False
+
+    # sharing the watchlist out between the lines
+
+    def pull(self, line, n):
+        """The next `n` scripts for `line`: first any on no line, then any on one line only, of another operator than this one's."""
+        with self.lock:
+            out = []
+            while self.first < len(self.order) and len(out) < n:
+                h = self.order[self.first]
+                self.first += 1
+                if h in self.watch and not self.cover[h]:
+                    out.append(h)
+            mine, seen, at = operator(line.server), set(out), self.second
+            while at < len(self.order) and len(out) < n and at - self.second < SCAN:
+                h = self.order[at]
+                on = self.cover[h]
+                if h not in self.watch or len(on) >= SPREAD:
+                    if at == self.second:
+                        self.second += 1
+                elif on and h not in seen and not any(operator(other.server) == mine for other in on):
+                    out.append(h)
+                    if at == self.second and len(on) + 1 >= SPREAD:
+                        self.second += 1
+                at += 1
+            for h in out:
+                self.cover[h].add(line)
+            line.pending.update(out)
+            return out
+
+    def took(self, line, batch):
+        """A line has answered for a batch: those scripts are subscribed there."""
+        with self.lock:
+            for h in batch:
+                if h in line.pending:
+                    line.pending.discard(h)
+                    line.mine.add(h)
+        if not self.compared_done:
+            self.compared()
+
+    def release(self, line):
+        """A line lost, or opened anew: what it had goes back to be shared out."""
+        with self.lock:
+            for h in line.pending | line.mine:
+                if h in self.cover:
+                    self.cover[h].discard(line)
+            line.pending.clear()
+            line.mine.clear()
+            self.first = self.second = 0
+            self.compared_done = False
+
+    def coverage(self):
+        """(scripts answered on a line, on two, watched, lines each should be on): the last is two, or one with a single operator up."""
+        with self.lock:
+            once = twice = 0
+            for h in self.watch:
+                n = sum(1 for line in self.cover.get(h, ()) if h in line.mine)
+                once += n >= 1
+                twice += n >= 2
+            operators = {operator(line.server) for line in self.lines if line.server and line.state in ("subscribing", "watching")}
+            return once, twice, len(self.watch), min(SPREAD, max(1, len(operators)))
+
+    def covered(self):
+        once, twice, total, need = self.coverage()
+        return once >= total and (need < 2 or twice >= total)
+
+    def covering(self, scripthash):
+        """The servers of the open lines a script is subscribed on."""
+        with self.lock:
+            return [line.server for line in self.cover.get(scripthash, ()) if scripthash in line.mine and line.feed is not None
+                    and line.feed.down is None]
 
     def start(self):
         self.lines = [Line(self, i) for i in range(self.num_lines)]
@@ -235,11 +345,13 @@ class Tracker(Record, Watching):
         """For --once: wait until every line has subscribed the whole watchlist (what changed while nothing was watching shows as a status other
         than the one kept), and everything that turned up has been settled; then go. The site is written once, at the end.
 
-        Each line subscribes the watchlist at a batch a second, so with some
-        33,000 scripts this takes about half an hour. It gives up after
+        Each line takes a batch a second of what is left, and every script
+        goes on two of them, so with some 33,000 scripts on six lines this
+        takes some ten minutes. It gives up after
         `once_limit` seconds, and writes what it has.
         """
         started = said = last = time.time()
+        checked, done = 0.0, False
         self.rebuild_at = float("inf")       # no site written along the way
         self.skip_recheck = True             # nor the daily re-check, which would double the run: --recheck does it on its own
         while self.running:
@@ -256,15 +368,16 @@ class Tracker(Record, Watching):
                 self.turn(now, item)
             except Exception:
                 log.exception("this turn went wrong; the next begins")
-            watching = all(line.state == "watching" and line.done >= len(self.watch) for line in self.lines)
-            if watching and not self.parked and not self.walk and self.inbox.empty() and now - last > self.quiet_for:
-                log.info("caught up in %d s: every line watching, nothing left to look into", now - started)
+            if now - checked >= 1:
+                checked, done = now, self.covered() and any(line.state == "watching" for line in self.lines)
+            if done and not self.parked and not self.walk and self.inbox.empty() and now - last > self.quiet_for:
+                log.info("caught up in %d s: every script watched on its lines, nothing left to look into", now - started)
                 return True
             if now - said >= 60:
                 said = now
-                log.info("catching up: %s; %d to look into", "; ".join(
-                    f"{line.server or 'no server'} {line.state}, {line.done:,} of {len(self.watch):,}" for line in self.lines),
-                    self.inbox.qsize() + len(self.parked))
+                once, twice, total, need = self.coverage()
+                log.info("catching up: %s of %s on a line, %s on %d; %s; %d to look into", f"{once:,}", f"{total:,}", f"{twice:,}", need, ", ".join(
+                    f"{line.server or 'no server'} {line.state} {line.done:,}" for line in self.lines), self.inbox.qsize() + len(self.parked))
             if now - started > self.once_limit:
                 log.warning("not caught up after %d s: the site is written from what there is", now - started)
                 return False
@@ -356,6 +469,7 @@ class Tracker(Record, Watching):
 def main():
     here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--lines", type=int, default=TRACKER_LINES, help="lines to share the watchlist out over (default %(default)s)")
     parser.add_argument("--db", type=Path, default=here / "data" / "tracker.sqlite")
     parser.add_argument("--starting", type=Path, default=here / "data" / "starting.sqlite")
     parser.add_argument("--site", type=Path, default=here / "site", help="where the site is written as events happen")
@@ -364,14 +478,14 @@ def main():
                         help="a server that may be asked, best first; may be given more than once (default: several public ones)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="catch up and exit: every line subscribes the whole watchlist, what changed is "
-                      "settled, and the site is written once at the end (about half an hour)")
-    mode.add_argument("--recheck", action="store_true", help="ask every watched script's history again, from both lines, and exit")
+                      "settled, and the site is written once at the end (some ten minutes on six lines)")
+    mode.add_argument("--recheck", action="store_true", help="ask every watched script's history again, from the lines it is on, and exit")
     mode.add_argument("--smoke", action="store_true", help="one real recent spend through the four checks, and exit")
     mode.add_argument("--check-starting", action="store_true", help="the starting data's block times against the chain on record, and exit")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(threadName)s %(message)s", stream=sys.stdout)
     tracker = Tracker(args.db, args.starting, None if args.no_site or args.smoke or args.check_starting else args.site,
-                      candidates=args.server or CANDIDATES)
+                      candidates=args.server or CANDIDATES, num_lines=args.lines)
     if args.smoke:
         raise SystemExit(tracker.smoke())
     if args.check_starting:

@@ -84,10 +84,10 @@ class Rig:
         self.servers += [start(self.world, f"s{i}", **config)[1] for i, config in enumerate(configs)]
         return self.servers
 
-    def tracker(self, site=None):
+    def tracker(self, site=None, servers=None, lines=2):
         """A tracker over this world, quick about its pauses; writing the site into `site` where one is given."""
-        t = tracker_module.Tracker(self.tmp / "tracker.sqlite", self.starting, site=site, candidates=[s.name for s in self.servers], pause=0.01,
-                                   genesis=self.world.genesis, limit=LIMIT)
+        t = tracker_module.Tracker(self.tmp / "tracker.sqlite", self.starting, site=site, candidates=[s.name for s in servers or self.servers],
+                                   pause=0.01, genesis=self.world.genesis, limit=LIMIT, num_lines=lines)
         t.tls, t.tick, t.retry, t.ping_every, t.disputed, t.wait, t.rebuild_every = False, 0.02, 0.05, 0.3, (0.1, 0.2, 0.3), 5, 0.2
         self.running = t
         return t
@@ -318,6 +318,37 @@ def test_missed_while_down(tmp):
     histories = Counter(p[0] for _, m, p in rig.asked() if m == "blockchain.scripthash.get_history")
     assert set(histories) == {rig.script_of(o)} and 1 <= histories[rig.script_of(o)] <= 2, histories   # the one that changed, of each line up, and none other
     assert not rig.events("sweep") and second.chain.height() == height
+
+
+def test_shared_out(tmp):
+    """On three lines the watchlist is shared out: each script on two of them, no line with all of it, and a change found by each script's two;
+    a server new to every script, at the next start, finds the spend made while nothing watched from what the others said before."""
+    rig = Rig(tmp)
+    a, b, c, d = rig.serve({}, {}, {}, {})
+    first = rig.tracker(servers=[a, b, c], lines=3)
+    first.batch = 1                                             # a script at a time: three scripts are enough to share out
+    rig.run(first)
+    eventually(lambda: first.covered() and all(line.state == "watching" for line in first.lines), "every script on two lines")
+    on = {h: [line.server for line in first.lines if h in line.mine] for h in first.watch}
+    assert all(len(servers) == 2 for servers in on.values()), on
+    done = [line.done for line in first.lines]
+    assert sum(done) == 2 * len(first.watch) and not all(n == len(first.watch) for n in done), done   # shared, not all on every line
+    o = rig.outputs[0]
+    spend = rig.spend(o)
+    rig.world.push_status(rig.script_of(o))
+    eventually(lambda: rig.events("mempool"), "the mempool event")
+    [event] = rig.events("mempool")
+    assert sorted(event["servers"].split(", ")) == sorted(on[rig.script_of(o)]), (event["servers"], on)
+    first.stop()
+    time.sleep(0.3)
+    o = rig.outputs[1]
+    height = rig.world.mine([rig.spend(o)], announce=False)     # pushed to nobody
+    second = rig.tracker(servers=[d], lines=1)                  # a server that has never been asked about anything
+    rig.run(second)
+    rig.watching(second)
+    eventually(lambda: [e for e in rig.events("confirmed") if e["txid"] == o[0]], "the confirmed event")
+    [event] = [e for e in rig.events("confirmed") if e["txid"] == o[0]]
+    assert (event["source"], event["height"]) == ("subscribe", height) and rig.state(o)[0] == "spent"
 
 
 def test_once(tmp):
@@ -660,7 +691,7 @@ def main():
         tests.append((f"header that {words} the one before it" if fault is broken else "header short of its target",
                       lambda tmp, fault=fault, words=words: test_bad_header(tmp, fault, words)))
     tests += [("change", test_change), ("wrong merkle", test_wrong_merkle), ("reorganisation", test_reorg),
-              ("missed while down", test_missed_while_down), ("once", test_once), ("quiet line", test_quiet_line), ("dropped line", test_dropped_line), ("silent line", test_silent_line),
+              ("missed while down", test_missed_while_down), ("shared out", test_shared_out), ("once", test_once), ("quiet line", test_quiet_line), ("dropped line", test_dropped_line), ("silent line", test_silent_line),
               ("left alone", test_left_alone),
               ("disagreement", test_disagree), ("expired", test_expired), ("replaced in the mempool", test_replaced),
               ("re-check", test_recheck), ("a re-check that stops", test_recheck_stops), ("mined without a word", test_mined_without_a_word),

@@ -2,8 +2,10 @@
 
 The page is static and whole in itself. Last of all in it comes every output not known spent, each with its script's hash, the transaction and output that
 made it, and the status the servers last gave the script (build_site.watchlist). This subscribes them on public Electrum servers that a browser can speak
-to, two lines at a time to servers run by different people, and a status other than the one the page carries — on subscribing, or pushed afterwards — is
-a spend to look into: the history and the transaction are read, and the spend goes to the list on the page (spends.js), in the mempool first. The
+to, a line to each server there is, and shares the work out as it goes: each line takes the next batch when it is ready for one, so a quick server takes
+more and a slow one less. First every script once, on whichever line is free; then each a second time, on a line to another operator (keff.org's two
+servers count as one), so that one server's word is checked by another's. A line lost gives its scripts back to the rest. A status other than the one
+the page carries — on subscribing, or pushed afterwards — is a spend to look into: the history and the transaction are read, and the spend goes to the list on the page (spends.js), in the mempool first. The
 page carries no spend in the mempool: spends there come from the servers alone. An output the tracker last saw spent in the mempool is looked into
 whatever the servers say: it may still be there, in a block, replaced, or gone by now.
 
@@ -40,6 +42,7 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
     const BATCH = 20, PAUSE = 1000;     // a batch of twenty requests, one a second, on a line: sent at that pace whatever the answer's delay
     const LOOK = 4;                     // history entries looked into, the newest first
     const ANSWER = 30 * 1000, DOWN = 30 * 1000, PING = 60 * 1000, LEFT_OUT = 6;
+    const SPREAD = 2, FLIGHTS = 2, MAX_LINES = 8, SCAN = 5000;   // each script on two operators' servers; batches out on a line at once; lines; looked at per pull
     const REFUSES = /retry after|rate limit|too many|slow down|exceeds/i;
     const CANDIDATES = data.servers;     // who may be asked, best first (build_site.SERVERS, written into the page): the first two standing hold the lines
     const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
@@ -58,6 +61,43 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       byHash.get(hash).push(entry);
     }
     const hashes = [...byHash.keys()];
+    // who has which script: sent or answered, by line, and how many lines have answered for it
+    const cover = new Map(hashes.map((hash) => [hash, new Set()]));
+    const answers = new Map(hashes.map((hash) => [hash, 0]));
+    let once = 0, twice = 0, first = 0, second = 0;              // scripts answered on one line, on two; where each pass is up to
+    const operator = (line) => line.name.split(":")[0].split(".").slice(-2).join(".");
+    const count = (hash, by) => {
+      const was = answers.get(hash), now = was + by;
+      answers.set(hash, now);
+      if (by > 0) { if (now === 1) once++; if (now === 2) twice++; }
+      else { if (was === 1) once--; if (was === 2) twice--; }
+    };
+    function pull(line, n) {                                     // the next scripts for this line: never sent anywhere first, then a second operator's
+      const out = [];
+      for (let i = first; i < hashes.length && out.length < n; i++) {
+        if (!cover.get(hashes[i]).size) out.push(hashes[i]);
+        if (i === first) first++;
+      }
+      const mine = operator(line);
+      for (let i = second, seen = 0; i < hashes.length && out.length < n && seen < SCAN; i++, seen++) {
+        const on = cover.get(hashes[i]);
+        if (on.size >= SPREAD || out.includes(hashes[i])) { if (i === second) second++; continue; }
+        if (!on.size || [...on].some((other) => operator(other) === mine)) continue;   // the first pass's, or this operator's already
+        out.push(hashes[i]);
+        if (i === second && on.size + 1 >= SPREAD) second++;
+      }
+      return out;
+    }
+    function release(line, all) {                                // a line's scripts given back: those waiting for an answer, and (all) those answered
+      for (const hash of line.pending) cover.get(hash).delete(line);
+      line.pending.clear();
+      if (all) {
+        for (const hash of line.mine) { cover.get(hash).delete(line); count(hash, -1); }
+        line.mine.clear();
+      }
+      line.flights = [];
+      first = second = 0;
+    }
     const byOutput = new Map();          // transaction:output → its entry, for what relays tell of
     for (const scripts of byHash.values()) for (const entry of scripts) byOutput.set(`${entry.txid}:${entry.vout}`, entry);
 
@@ -81,8 +121,8 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
         this.said = new Map();                // what this line last said of each script
         this.waiting = new Map();             // what is waited for, by id
         this.batch = BATCH;
-        this.sent = 0;                        // how many scripts of the list have been sent on this line
-        this.at = 0;                          // and how many answered
+        this.pending = new Set();             // scripts sent on this line, not yet answered
+        this.mine = new Set();                // and answered: subscribed here
         this.flights = [];                    // the batches of subscriptions out on it: { at, left }
         this.nextAt = this.pingAt = this.retryAt = 0;
         this.next = 0;
@@ -94,8 +134,8 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
         if (this.socket || isOut(this.url)) return;
         this.state = "opening";                // from the beginning again: a new line is told nothing
         this.said = new Map();
-        this.sent = this.at = this.tip = 0;
-        this.flights = [];
+        release(this, true);
+        this.tip = 0;
         let socket;
         try { socket = new WebSocket(this.url); } catch { return this.fail("it cannot be opened"); }
         this.socket = socket;
@@ -120,8 +160,9 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       }
 
       subscribe(batch) {                 // `batch` scripts at once; what each says of them goes to heard()
-        const flight = { at: Date.now(), left: batch.length, ids: new Set(), size: batch.length };
+        const flight = { at: Date.now(), left: batch.length, ids: new Set(), hashes: batch };
         this.flights.push(flight);
+        for (const hash of batch) { cover.get(hash).add(this); this.pending.add(hash); }
         this.socket.send(JSON.stringify(batch.map((hash) => {
           const id = this.next++;
           flight.ids.add(id);
@@ -156,7 +197,11 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       answered(flight) {                // one of a batch's answers in: the batch done, its scripts count as subscribed
         if (!this.flights.includes(flight) || --flight.left > 0) return;
         this.flights.splice(this.flights.indexOf(flight), 1);
-        this.at += flight.size;
+        for (const hash of flight.hashes) {
+          if (!this.pending.delete(hash)) continue;
+          this.mine.add(hash);
+          count(hash, 1);
+        }
       }
 
       heard(hash, status, pushed) {
@@ -173,8 +218,7 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       missed(message) {                  // a whole batch refused for its size: a smaller one, and the same scripts again
         if (!/batch/i.test(message)) return;
         for (const [id, waiting] of [...this.waiting]) if (waiting.hash) this.waiting.delete(id);
-        this.flights = [];
-        this.sent = this.at;
+        release(this, false);
         this.batch = Math.max(1, Math.floor(this.batch / 2));
         this.nextAt = Date.now() + PAUSE;
       }
@@ -183,7 +227,7 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
         leftOut(this.url, `it asked to be left alone (${message.slice(0, 80)})`);
         this.close();
         this.state = "out";
-        this.flights = [];
+        release(this, true);
       }
 
       fail(why) {
@@ -195,7 +239,7 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
         if (this.state === "down" || this.state === "out") return;
         this.close();
         this.state = "down";
-        this.flights = [];
+        release(this, true);
         for (const waiting of this.waiting.values()) if (waiting.reject) waiting.reject(why);
         this.waiting.clear();
         if (!running) return;
@@ -216,8 +260,8 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       }
     }
 
-    // two lines, to servers run by different people; one left out is traded for the next
-    const lines = CANDIDATES.slice(0, 2).map((url) => new Line(url));
+    // a line to each server, up to eight; one left out is traded for the next not yet in use
+    const lines = CANDIDATES.slice(0, MAX_LINES).map((url) => new Line(url));
     const stand = () => lines.forEach((line, at) => {
       if (line.state !== "out") return;
       const next = CANDIDATES.find((url) => !isOut(url) && !lines.some((other) => other.url === url));
@@ -339,14 +383,15 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
     function renderState() {
       if (!show) return;
       const standing = lines.filter((line) => line.state !== "out"), up = standing.filter((line) => line.state === "up");
-      const names = (these) => these.map((line) => line.name).join(" and ");
+      const names = (these) => these.map((line) => line.name.split(":")[0]).join(", ");
       let text;
       if (!up.length) text = `Not watching: no line to ${names(standing) || "any server"}`;
       else {
-        const watched = Math.min(...up.map((line) => line.at));
         const down = standing.filter((line) => line.state !== "up");
-        text = (watched < hashes.length ? `Watching ${nf(watched)} of ${nf(hashes.length)}` : `Watching all ${nf(hashes.length)}`)
-             + ` outputs not known spent for a spend, on ${names(up)}` + (down.length ? `; back to ${names(down)} in a moment` : "");
+        text = (once < hashes.length ? `Watching ${nf(once)} of ${nf(hashes.length)}` : `Watching all ${nf(hashes.length)}`)
+             + ` outputs not known spent for a spend, shared out over ${up.length} server${up.length === 1 ? "" : "s"} (${names(up)})`
+             + (once >= hashes.length && twice < hashes.length ? `; ${nf(twice)} checked on a second` : "")
+             + (down.length ? `; back to ${names(down)} in a moment` : "");
       }
       const told = relays.filter((relay) => relay.up).length;
       if (told) text += ` · listening on ${told} nostr relay${told === 1 ? "" : "s"}` + (heard ? `, ${nf(heard)} spend${heard === 1 ? "" : "s"} told of` : "");
@@ -362,7 +407,7 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       const built = Number(chips[0].dataset.built) || 0;
       const up = lines.filter((line) => line.state === "up");
       const tip = Math.max(0, ...up.map((line) => line.tip));
-      const watched = Math.max(0, ...up.map((line) => line.at));
+      const watched = once;
       const looking = queue.length + (busy ? 1 : 0);
       let sync, label, title;
       if (!up.length) {
@@ -483,17 +528,27 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
     if (here) window.sleepingNostr = { hear, event, publish, claims, announce, found };   // on this machine only: to try it
 
     // the pace: a tick ten times a second, in a thread of its own so that a tab in the background is not slowed
+    const median = (values) => { const s = values.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)] || 0; };
     function tick() {
       stand();
       const now = Date.now();
+      const tips = lines.filter((line) => line.state === "up" && line.tip).map((line) => line.tip);
+      if (tips.length >= 3) for (const line of lines) {          // a server far from the others' tip is behind, or on another chain (Bitcoin Cash): left out
+        if (line.state === "up" && line.tip && Math.abs(line.tip - median(tips)) > 6) {
+          leftOut(line.url, `its tip, ${nf(line.tip)}, is not the others' (${nf(median(tips))})`, 24);
+          line.close();
+          line.state = "out";
+          release(line, true);
+        }
+      }
       for (const line of lines) {
         if (line.state === "down" && now >= line.retryAt) line.open();
         if (line.state !== "up") continue;
         if (line.flights.some((flight) => now - flight.at > ANSWER)) { line.fail("no answer within 30 s"); continue; }
         if (now >= line.pingAt) { line.pingAt = now + PING; line.call("server.ping", [], 10000).catch(() => {}); }
-        if (now >= line.nextAt && line.sent < hashes.length) {
-          line.subscribe(hashes.slice(line.sent, line.sent + line.batch));
-          line.sent = Math.min(hashes.length, line.sent + line.batch);
+        if (now >= line.nextAt && line.flights.length < FLIGHTS) {   // ready for more: the next batch of what is left, whoever is quickest takes most
+          const batch = pull(line, line.batch);
+          if (batch.length) line.subscribe(batch);
           line.nextAt = now + PAUSE;
         }
       }

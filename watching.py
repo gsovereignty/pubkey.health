@@ -34,12 +34,14 @@ class Watching:
                 if not isinstance(status, str):
                     continue                # refused, or nothing said: the daily re-check still asks
                 was = self.said.get((scripthash, server))
+                if was is None and not pushed:
+                    was = self.ref.get(scripthash)      # a server new to the script: what any server last said of it, since all reckon it alike
                 if was is not None and status != was:
                     changed.append(scripthash)
                 if pushed:
                     self.pushed[(scripthash, server)] = status
                 else:
-                    self.said[(scripthash, server)] = status
+                    self.said[(scripthash, server)] = self.ref[scripthash] = status
                     self.db.execute("INSERT OR REPLACE INTO says VALUES (?,?,?,?)", (scripthash, server, status, now))
             self.db.commit()
         for scripthash in changed:
@@ -51,33 +53,35 @@ class Watching:
         with self.lock:
             for key in [key for key in self.pushed if key[0] == scripthash]:
                 status = self.pushed.pop(key)
-                self.said[key] = status
+                self.said[key] = self.ref[scripthash] = status
                 self.db.execute("INSERT OR REPLACE INTO says VALUES (?,?,?,?)", (*key, status, int(time.time())))
             self.db.execute("DELETE FROM found WHERE scripthash=?", (scripthash,))   # nor has a sweep's finding anything left to settle
             self.db.commit()
 
     def compared(self):
-        """Called by a line that has subscribed everything: once both have, what the two say of each script is compared.
+        """Once every script is subscribed on its lines, what the lines a script is on say of it is compared.
 
         The first time, a difference on more than one script in a hundred
-        means the two do not reckon status alike, and from then on each is
+        means the servers do not reckon status alike, and from then on each is
         compared with itself from before only.
         """
-        watching = [line.server for line in self.lines if line.state == "watching"]
-        if len(watching) < self.num_lines:
+        if self.compared_done or not self.covered():
             return
-        a, b = watching[:2]
         with self.lock:
-            scripts, said = list(self.watch), dict(self.said)
-        differ = [h for h in scripts if said.get((h, a)) is not None and said.get((h, b)) is not None and said[(h, a)] != said[(h, b)]]
+            self.compared_done = True
+            differ = []
+            for h in self.watch:
+                servers = [line.server for line in self.cover.get(h, ()) if h in line.mine]
+                if len({self.said.get((h, s)) for s in servers} - {None}) > 1:
+                    differ.append((h, servers))
         if not self.compared_before:
             self.compared_before = True
             if len(differ) > len(self.watch) // 100:
-                log.warning("%s and %s tell different status for %d of %d scripts: they do not reckon status alike, "
-                            "so from now on each is compared with itself from before only", a, b, len(differ), len(scripts))
+                log.warning("the lines tell different status for %d of %d scripts: they do not reckon status alike, "
+                            "so from now on each is compared with itself from before only", len(differ), len(self.watch))
                 return
-        for h in differ:
-            self.inbox.put(("change", h, "subscribe", f"{a} and {b} tell different status"))
+        for h, servers in differ:
+            self.inbox.put(("change", h, "subscribe", f"{' and '.join(servers)} tell different status"))
 
     def notice(self, server, reply):
         """What a line pushed: a refusal naming no request, a script's new status, or a new block header."""
@@ -109,7 +113,9 @@ class Watching:
         outpoints = self.watch.get(scripthash)
         if not outpoints:
             return self.acknowledged(scripthash)       # no longer watched: everything on it is spent and proved
-        asked = [line.server for line in self.up()] or [n for n in self.candidates if not self.left(n)][:2]
+        covering = self.covering(scripthash)                 # the lines it is on, and if fewer than two, others open to make two
+        asked = (covering + [line.server for line in self.up() if line.server not in covering])[:2] \
+            or [n for n in self.candidates if not self.left(n)][:2]
         said, refused = {}, {}
         for server in asked:
             try:
@@ -236,10 +242,17 @@ class Watching:
         """Back on the watchlist after its spend left the chain; the lines are told to watch its script again."""
         self.keep("UPDATE outputs SET status='unspent', spend_txid=NULL, spend_height=NULL, spend_time=NULL, spend_hash=NULL, "
                   "mempool_txid=NULL, watched=1, updated_at=? WHERE txid=? AND vout=?", (int(time.time()), *outpoint))
-        if outpoint not in self.watch.setdefault(scripthash, []):
-            self.watch[scripthash].append(outpoint)
-        for line in self.lines:
-            line.extra.append(scripthash)
+        with self.lock:
+            if outpoint not in self.watch.setdefault(scripthash, []):
+                self.watch[scripthash].append(outpoint)
+            if scripthash not in self.cover:             # shared out to the lines again, like any script on no line
+                self.order.append(scripthash)
+                self.cover[scripthash] = set()
+            for line in list(self.cover[scripthash]):
+                self.cover[scripthash].discard(line)
+                line.mine.discard(scripthash)
+                line.pending.discard(scripthash)
+            self.first = self.second = 0
         self.inbox.put(("change", scripthash, "reorg", "after its spend left the chain"))
 
     def transaction(self, txid):
@@ -318,8 +331,8 @@ class Watching:
         log.info("the first sweep is done: %d histories asked, %d unanswered, %d with something to settle", len(scripts), unanswered[0], found[0])
 
     def recheck(self, now):
-        """The daily re-check, a batch at a time between everything else: every watched script's history again, from each line,
-        and what the lines say compared with each other and with the record."""
+        """The daily re-check, a batch at a time between everything else: every watched script's history again, from the lines
+        it is on, and what they say compared with each other and with the record."""
         if self.walk is None:
             if now < float(self.get("recheck_at", "0") or 0):
                 return
@@ -330,19 +343,22 @@ class Watching:
         if walk["at"] >= len(walk["scripts"]):
             return self.finish_recheck(walk)
         ready = [line for line in self.up() if line.state == "watching"]
-        if now < walk["next"] or len(ready) < self.num_lines:
-            return                  # on lines that are watching only: a line still subscribing has a batch a second of its own
+        if now < walk["next"] or not ready or not self.covered():
+            return                  # once every script is on its lines: a line still subscribing has a batch a second of its own
         batch = [h for h in walk["scripts"][walk["at"]:walk["at"] + BATCH] if h in self.watch]
         walk["at"], walk["next"] = walk["at"] + BATCH, now + self.pause
-        calls = [("blockchain.scripthash.get_history", (h,)) for h in batch]
         said = {}
         for line in ready:
+            with self.lock:
+                mine = [h for h in batch if h in line.mine]
+            if not mine:
+                continue
             try:
-                said[line.server] = dict(zip(batch, line.feed.call(calls)))
+                said[line.server] = dict(zip(mine, line.feed.call([("blockchain.scripthash.get_history", (h,)) for h in mine])))
             except (ConnectionError, OSError) as e:
                 log.warning("the re-check: %s", e)
                 continue
-            walk["asked"][line.server] += len(batch)
+            walk["asked"][line.server] += len(mine)
         for h in batch:
             answers = [a[h] for a in said.values() if isinstance(a.get(h), list)]
             if not answers:
