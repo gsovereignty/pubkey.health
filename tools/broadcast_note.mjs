@@ -1,10 +1,19 @@
 #!/usr/bin/env node
 /* Rebroadcast signed nostr notes to every relay that can be found, with live statistics.
 
-Notes are sent exactly as they were signed: no key is needed. Relays are found by reading relay-list events (kind 10002,
-NIP-65) from a few seed relays and keeping every relay that at least --min-users people list, plus the author's own list
-and the seeds. Each relay gets one connection; the notes are sent on it one at a time, each waited on for its OK, and every
-answer is counted as it comes in.
+Notes are sent exactly as they were signed: no key is needed. Each run goes through four steps:
+
+  1. Relays. Relay-list events (kind 10002, NIP-65) are read from seed relays, a few pages back on each, and every relay
+     that at least --min-users people list is added to a registry kept between runs (--registry), with the author's own
+     list and the seeds. The registry remembers when each relay last took a note and how it last failed, and a run skips
+     relays that are not worth trying: ones that refused this author's notes for good reason twice (whitelists, payment,
+     login, blocked pubkey or kind) within 30 days, and ones that failed three times running in a way that does not mend
+     (no such domain, HTTP 404, a bad certificate), until a week has passed since they were last tried. --all tries them.
+  2. Sending. Each relay gets one connection; the notes are sent on it one at a time, each waited on for its OK.
+  3. Retrying. Whatever failed in a way that can mend (a timeout, a dropped connection, HTTP 429 or 5xx, rate-limited) is
+     tried again after 30 seconds and again after 2 minutes, a second apart between notes (--retries, --no-retry).
+  4. Checking. Every relay that was reached is asked for the notes by id, and a note counts as held only on a relay that
+     sends it back (--no-verify skips this).
 
   node tools/broadcast_note.mjs                     # newest top-level note of the default author
   node tools/broadcast_note.mjs <npub|hex>          # newest top-level note of that author
@@ -14,6 +23,8 @@ answer is counted as it comes in.
            --concurrency N (80)  --timeout S (15)  --out FILE (results as JSON)
            --relays FILE (send to these relays, one per line, instead of finding them)
            --delay MS (wait between notes on one relay, 0)
+           --registry FILE (~/.config/nostr-broadcast/relays.json)  --all (try relays the registry would skip)
+           --retries N (2)  --no-retry  --no-verify  --list-pages N (pages of relay lists per seed, 3)
   A relay that answers rate-limited gets the same note again after a growing pause, up to three more times.
 
 Needs Node 18 or later; no packages. Node's own WebSocket is not used: it fails on relays whose TLS negotiates HTTP/2, so
@@ -26,7 +37,9 @@ first use, so setting its size here, before any lookup, still takes effect. */
 process.env.UV_THREADPOOL_SIZE ||= "128";
 
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import tls from "node:tls";
 import net from "node:net";
 
@@ -93,7 +106,8 @@ const SEEDS = ["wss://relay.primal.net", "wss://nos.lol", "wss://relay.damus.io"
   "wss://nostr.bitcoiner.social", "wss://relay.coinos.io", "wss://relay.fountain.fm", "wss://nostr.data.haus"];
 
 // ---- arguments
-const argv = process.argv.slice(2), opt = { replies: false, days: 0, minUsers: 2, lists: 500, concurrency: 80, timeout: 15, out: null, relays: null, delay: 0 };
+const argv = process.argv.slice(2), opt = { replies: false, days: 0, minUsers: 2, lists: 500, listPages: 3, concurrency: 80, timeout: 15,
+  out: null, relays: null, delay: 0, registry: join(homedir(), ".config", "nostr-broadcast", "relays.json"), all: false, retries: 2, verify: true };
 let author = DEFAULT_AUTHOR; const noteIds = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i], next = () => argv[++i];
@@ -107,6 +121,12 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--out") opt.out = next();
   else if (a === "--relays") opt.relays = next();
   else if (a === "--delay") opt.delay = +next();
+  else if (a === "--registry") opt.registry = next();
+  else if (a === "--all") opt.all = true;
+  else if (a === "--retries") opt.retries = +next();
+  else if (a === "--no-retry") opt.retries = 0;
+  else if (a === "--no-verify") opt.verify = false;
+  else if (a === "--list-pages") opt.listPages = +next();
   else if (a === "-h" || a === "--help") { console.log("see the comment at the top of " + process.argv[1]); process.exit(0); }
   else author = decodeId(a);
 }
@@ -140,12 +160,12 @@ function query(url, filter, seconds = 12) {
 const queryAll = async (filter, relays = SEEDS) => (await Promise.all(relays.map((r) => query(r, filter)))).flat();
 
 // every event matching the filter on the seed relays, paging back with `until` past each relay's page limit
-async function queryPaged(filter, relays = SEEDS) {
+async function queryPaged(filter, relays = SEEDS, pages = 50) {
   const found = new Map();
   await Promise.all(relays.map(async (r) => {
     let until = filter.until;
-    for (let page = 0; page < 50; page++) {
-      const got = await query(r, { ...filter, ...(until ? { until } : {}), limit: 500 }, 20);
+    for (let page = 0; page < pages; page++) {
+      const got = await query(r, { ...filter, ...(until ? { until } : {}), limit: filter.limit || 500 }, 20);
       for (const e of got) found.set(e.id, e);
       if (!got.length) break;
       const oldest = Math.min(...got.map((e) => e.created_at));
@@ -213,83 +233,189 @@ function publish(url, notes, seconds, onSend) {
   });
 }
 
+// ---- what a failure means
+const RATE = /rate.?limit|too (many|fast)|slow down/i;
+// a refusal that will be the same next time, for this author: policy, not load
+const FOR_GOOD = /blocked|restricted|white-?list|not allowed|not admitted|permission|pay|paid|admission|auth-required|not accepted|unsupported|group|member|identity|top-?up|spam/i;
+// a connection failure that does not mend by itself
+const DEAD = /^(ENOTFOUND|HTTP (?!408|429)[1-4]\d\d|ERR_TLS|ERR_SSL|CERT|UNABLE_TO|DEPTH_ZERO|SELF_SIGNED)/;
+const sendCanMend = (status, reason) => status === "timeout" || status === "closed" || (status === "rejected" && RATE.test(reason));
+const connCanMend = (conn, reason) => (conn === "timeout" || conn === "connect") && !DEAD.test(reason || "");
+
+// ---- the registry of relays, kept between runs
+const DAY = 86400000;
+function loadRegistry() {
+  try { return JSON.parse(readFileSync(opt.registry, "utf8")); } catch { return { relays: {} }; }
+}
+function saveRegistry(reg) {
+  mkdirSync(dirname(opt.registry), { recursive: true });
+  writeFileSync(opt.registry + ".tmp", JSON.stringify(reg, null, 1)); renameSync(opt.registry + ".tmp", opt.registry);
+}
+function skipReason(entry, pubkey, now) {
+  if (!entry || opt.all) return null;
+  const refused = entry.refused?.[pubkey];
+  if (refused && refused.count >= 2 && now - Date.parse(refused.at) < 30 * DAY) return "refuses this author: " + refused.reason;
+  if (entry.deadCount >= 3 && now - Date.parse(entry.lastTried) < 7 * DAY) return "dead: " + entry.deadReason;
+  return null;
+}
+
+// ---- run fn over items, n at a time
+async function pool(items, n, fn) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) await fn(items[next++]); }));
+}
+
 // ---- live display
 const tty = process.stderr.isTTY, C = tty ? { g: "\x1b[32m", y: "\x1b[33m", r: "\x1b[31m", d: "\x1b[2m", b: "\x1b[1m", x: "\x1b[0m" } : { g: "", y: "", r: "", d: "", b: "", x: "" };
 const log = (s) => process.stderr.write(s + "\n");
 const reasonKey = (status, reason) => status + ": " + (reason || "").replace(/wss?:\/\/\S+/g, "").split(/[:.]/)[0].slice(0, 60).trim();
 const short = (s) => s.replace(/\s+/g, " ").slice(0, 90);
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/* One pass: jobs are [{ url, notes }]. outcome[url] collects the latest answer per note and how the connection went. */
+async function runPass(title, jobs, outcome, delay) {
+  log(`${C.b}${title}${C.x}`);
+  const conn = { done: 0, connect: 0, timeout: 0, closed: 0 }, sends = { ok: 0, duplicate: 0, rejected: 0, timeout: 0, closed: 0 };
+  const reasons = new Map(), bump = (k) => reasons.set(k, (reasons.get(k) || 0) + 1);
+  const started = Date.now(); let finished = 0, running = 0, drawn = 0, lastLogged = 0;
+  const draw = (final = false) => {
+    const secs = (Date.now() - started) / 1000;
+    const lines = [
+      `   relays ${finished}/${jobs.length} done, ${running} in flight, ${(finished / Math.max(secs, 0.1)).toFixed(1)}/s, ${secs.toFixed(0)}s`,
+      `   relays: ${C.g}reached ${conn.done + conn.closed}${C.x}  ${C.r}no connection ${conn.connect}  connect timed out ${conn.timeout}${C.x}`,
+      `   notes sent: ${C.g}accepted ${sends.ok}  already had ${sends.duplicate}${C.x}  ${C.y}rejected ${sends.rejected}${C.x}  ${C.r}no OK ${sends.timeout}  cut off ${sends.closed}${C.x}`,
+      ...[...reasons].sort((a, b) => b[1] - a[1]).slice(0, final ? 10 : 6).map(([k, n]) => `   ${C.d}${String(n).padStart(6)}  ${k}${C.x}`)];
+    if (tty) { process.stderr.write((drawn ? `\x1b[${drawn}A` : "") + lines.map((l) => "\x1b[2K" + l).join("\n") + "\n"); drawn = lines.length; }
+    else if (final) log(lines.join("\n"));
+    else if (finished - lastLogged >= 100) { lastLogged = finished; log(lines.slice(0, 3).join("\n")); }
+  };
+  const timer = tty ? setInterval(draw, 200) : null;
+  const savedDelay = opt.delay; opt.delay = delay;
+  await pool(jobs, opt.concurrency, async ({ url, notes }) => {
+    running++;
+    const o = (outcome[url] ||= { notes: {} }); let n = 0;
+    const r = await publish(url, notes, opt.timeout, (status, reason) => {
+      const id = notes[n++].id; o.notes[id] = [status, reason]; sends[status]++;
+      if (status !== "ok" && status !== "duplicate") bump("note " + reasonKey(status, reason));
+    });
+    o.conn = r.conn; o.reason = r.reason;
+    running--; finished++; conn[r.conn]++;
+    if (r.conn === "connect" || r.conn === "timeout") bump("relay " + reasonKey(r.conn, r.reason));
+    if (!tty) draw();
+  });
+  opt.delay = savedDelay;
+  if (timer) clearInterval(timer);
+  draw(true);
+}
 
 async function main() {
+  const now = Date.now(), stamp = new Date(now).toISOString();
   log(`${C.b}1. Finding notes${C.x}`);
   let notes;
   if (noteIds.length) notes = (await queryAll({ ids: noteIds })).filter(validId);
-  else if (opt.days) notes = (await queryPaged({ kinds: [1], authors: [author], since: Math.floor(Date.now() / 1000) - opt.days * 86400 })).filter(validId);
+  else if (opt.days) notes = (await queryPaged({ kinds: [1], authors: [author], since: Math.floor(now / 1000) - opt.days * 86400 })).filter(validId);
   else notes = (await queryAll({ kinds: [1], authors: [author], limit: 20 })).filter(validId)
     .filter((e) => opt.replies || !e.tags.some((t) => t[0] === "e")).sort((a, b) => b.created_at - a.created_at).slice(0, 1);
   notes = [...new Map(notes.map((e) => [e.id, e])).values()].sort((a, b) => a.created_at - b.created_at);
   if (!notes.length) { log(C.r + "No notes found on the seed relays." + C.x); process.exit(1); }
+  const pk = notes[0].pubkey, byId = new Map(notes.map((e) => [e.id, e]));
   const replies = notes.filter((e) => e.tags.some((t) => t[0] === "e")).length;
-  log(`   ${notes.length} note${notes.length > 1 ? "s" : ""} (${replies} replies), ${new Date(notes[0].created_at * 1000).toLocaleString()} to ${new Date(notes.at(-1).created_at * 1000).toLocaleString()}`);
+  log(`   ${count(notes.length, "note")} (${replies} replies), ${new Date(notes[0].created_at * 1000).toLocaleString()} to ${new Date(notes.at(-1).created_at * 1000).toLocaleString()}`);
   for (const e of notes.slice(-5)) log(`   ${C.d}${e.id.slice(0, 12)}  ${short(e.content)}${C.x}`);
   if (notes.length > 5) log(`   ${C.d}… and ${notes.length - 5} older${C.x}`);
 
   log(`${C.b}2. Finding relays${C.x}`);
+  const reg = loadRegistry(), known = Object.keys(reg.relays).length;
   let relays;
   if (opt.relays) {
     relays = [...new Set(readFileSync(opt.relays, "utf8").split(/\s+/).map(normalise).filter(Boolean))];
     log(`   ${relays.length} relays from ${opt.relays}`);
   } else {
-  const lists = await Promise.all(SEEDS.map((r) => query(r, { kinds: [10002], limit: opt.lists }, 20)));
-  const byAuthor = new Map(), count = new Map();
-  for (const e of lists.flat()) if (e?.tags && (!byAuthor.has(e.pubkey) || byAuthor.get(e.pubkey).created_at < e.created_at)) byAuthor.set(e.pubkey, e);
-  for (const e of byAuthor.values()) for (const u of new Set(e.tags.filter((t) => t[0] === "r").map((t) => normalise(t[1])).filter(Boolean))) count.set(u, (count.get(u) || 0) + 1);
-  const pk = notes[0].pubkey;
-  const own = byAuthor.get(pk) ?? (await queryAll({ kinds: [10002], authors: [pk], limit: 1 })).sort((a, b) => b.created_at - a.created_at)[0];
-  const ownRelays = own ? own.tags.filter((t) => t[0] === "r").map((t) => normalise(t[1])).filter(Boolean) : [];
-  relays = [...new Set([...SEEDS, ...ownRelays, ...[...count].filter(([, n]) => n >= opt.minUsers).sort((a, b) => b[1] - a[1]).map(([u]) => u)])];
-  log(`   ${byAuthor.size} relay lists read, ${count.size} relays named, ${relays.length} to try (listed by ${opt.minUsers}+ people, plus seeds and the author's own ${ownRelays.length})`);
+    const lists = await queryPaged({ kinds: [10002], limit: opt.lists }, SEEDS, opt.listPages);
+    const byAuthor = new Map(), named = new Map();
+    for (const e of lists) if (e?.tags && (!byAuthor.has(e.pubkey) || byAuthor.get(e.pubkey).created_at < e.created_at)) byAuthor.set(e.pubkey, e);
+    for (const e of byAuthor.values()) for (const u of new Set(e.tags.filter((t) => t[0] === "r").map((t) => normalise(t[1])).filter(Boolean))) named.set(u, (named.get(u) || 0) + 1);
+    const own = byAuthor.get(pk) ?? (await queryAll({ kinds: [10002], authors: [pk], limit: 1 })).sort((a, b) => b.created_at - a.created_at)[0];
+    const ownRelays = own ? own.tags.filter((t) => t[0] === "r").map((t) => normalise(t[1])).filter(Boolean) : [];
+    const found = [...SEEDS, ...ownRelays, ...[...named].filter(([, n]) => n >= opt.minUsers).sort((a, b) => b[1] - a[1]).map(([u]) => u)];
+    let added = 0;
+    for (const u of found) { if (!reg.relays[u]) { reg.relays[u] = { found: stamp }; added++; } reg.relays[u].lastListed = stamp; }
+    relays = Object.keys(reg.relays);
+    log(`   ${byAuthor.size} relay lists read, ${found.length} relays listed by ${opt.minUsers}+ people or seeds or the author; ${added} new to the registry, which now has ${relays.length} (${opt.registry})`);
+  }
+  const skipped = new Map();
+  relays = relays.filter((u) => { const why = skipReason(reg.relays[u], pk, now); if (why) skipped.set(u, why); return !why; });
+  if (skipped.size) {
+    const kinds = new Map(); for (const w of skipped.values()) { const k = w.split(":")[0]; kinds.set(k, (kinds.get(k) || 0) + 1); }
+    log(`   skipping ${skipped.size}: ${[...kinds].map(([k, n]) => `${n} ${k}`).join(", ")} (--all tries them)`);
   }
 
-  log(`${C.b}3. Broadcasting ${notes.length} note${notes.length > 1 ? "s" : ""} to ${relays.length} relays${C.x}`);
-  const conn = { done: 0, connect: 0, timeout: 0, closed: 0 }, sends = { ok: 0, duplicate: 0, rejected: 0, timeout: 0, closed: 0 };
-  const reasons = new Map(), results = [], held = new Map(notes.map((e) => [e.id, 0]));
-  const bump = (k) => reasons.set(k, (reasons.get(k) || 0) + 1);
-  const started = Date.now(); let next = 0, running = 0, drawn = 0, lastLogged = 0;
-  const draw = (final = false) => {
-    const done = results.length, secs = (Date.now() - started) / 1000, reached = conn.done + conn.closed;
-    const lines = [
-      `   relays ${done}/${relays.length} done, ${running} in flight, ${(done / Math.max(secs, 0.1)).toFixed(1)}/s, ${secs.toFixed(0)}s`,
-      `   relays: ${C.g}reached ${reached}${C.x}  ${C.r}no connection ${conn.connect}  connect timed out ${conn.timeout}${C.x}`,
-      `   notes sent: ${C.g}accepted ${sends.ok}  already had ${sends.duplicate}${C.x}  ${C.y}rejected ${sends.rejected}${C.x}  ${C.r}no OK ${sends.timeout}  cut off ${sends.closed}${C.x}`,
-      ...[...reasons].sort((a, b) => b[1] - a[1]).slice(0, final ? 15 : 6).map(([k, n]) => `   ${C.d}${String(n).padStart(6)}  ${k}${C.x}`)];
-    if (tty) { process.stderr.write((drawn ? `\x1b[${drawn}A` : "") + lines.map((l) => "\x1b[2K" + l).join("\n") + "\n"); drawn = lines.length; }
-    else if (final) log(lines.join("\n"));
-    else if (done - lastLogged >= 50) { lastLogged = done; log(lines.slice(0, 3).join("\n")); }
-  };
-  const timer = tty ? setInterval(draw, 200) : null;
-  await new Promise((allDone) => {
-    const launch = () => {
-      while (running < opt.concurrency && next < relays.length) {
-        const url = relays[next++], per = {}; let n = 0; running++;
-        publish(url, notes, opt.timeout, (status, reason) => {
-          const id = notes[n++].id; per[id] = [status, reason]; sends[status]++;
-          if (status === "ok" || status === "duplicate") held.set(id, held.get(id) + 1); else bump("note " + reasonKey(status, reason));
-        }).then((r) => {
-          running--; conn[r.conn]++; r.notes = per; results.push(r);
-          if (r.conn === "connect" || r.conn === "timeout") bump("relay " + reasonKey(r.conn, r.reason));
-          if (!tty) draw();
-          if (results.length === relays.length) allDone(); else launch();
-        });
-      }
-    };
-    launch();
-  });
-  if (timer) clearInterval(timer);
-  draw(true);
-  if (opt.out) { writeFileSync(opt.out, JSON.stringify({ notes: notes.map((e) => e.id), at: new Date().toISOString(), results }, null, 1)); log(`   results written to ${opt.out}`); }
-  const h = [...held.values()];
-  if (notes.length === 1) log(`${C.b}${h[0]} of ${relays.length} relays now hold note ${notes[0].id.slice(0, 12)}…${C.x}`);
-  else log(`${C.b}${notes.length} notes: each is now on ${Math.min(...h)} to ${Math.max(...h)} of ${relays.length} relays (median ${h.sort((a, b) => a - b)[h.length >> 1]})${C.x}`);
+  const outcome = {};
+  await runPass(`3. Sending ${count(notes.length, "note")} to ${relays.length} relays`, relays.map((url) => ({ url, notes })), outcome, opt.delay);
+
+  const waits = [30, 120, 300, 600];
+  for (let pass = 0; pass < opt.retries; pass++) {
+    const jobs = [];
+    for (const [url, o] of Object.entries(outcome)) {
+      if (o.conn === "connect" || o.conn === "timeout") { if (connCanMend(o.conn, o.reason)) jobs.push({ url, notes }); continue; }
+      const again = notes.filter((e) => { const a = o.notes[e.id]; return !a || sendCanMend(a[0], a[1]); });
+      if (again.length) jobs.push({ url, notes: again });
+    }
+    if (!jobs.length) break;
+    const wait = waits[pass] ?? 600;
+    log(`${C.d}   ${count(jobs.length, "relay")} to try again in ${wait}s${C.x}`);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    await runPass(`3.${pass + 1} Retrying ${jobs.length} relays`, jobs, outcome, Math.max(opt.delay, 1000));
+  }
+
+  // claimed: the relay said OK or duplicate
+  const claimed = new Map(notes.map((e) => [e.id, new Set()]));
+  for (const [url, o] of Object.entries(outcome)) for (const [id, [status]] of Object.entries(o.notes)) if (status === "ok" || status === "duplicate") claimed.get(id).add(url);
+
+  let verified = null;
+  if (opt.verify) {
+    const reached = Object.entries(outcome).filter(([, o]) => o.conn === "done" || o.conn === "closed").map(([u]) => u);
+    log(`${C.b}4. Checking: asking ${reached.length} reached relays for the notes${C.x}`);
+    verified = new Map(notes.map((e) => [e.id, new Set()]));
+    let done = 0, hits = 0;
+    const ids = notes.map((e) => e.id);
+    await pool(reached, opt.concurrency, async (url) => {
+      const got = await query(url, { ids, limit: ids.length }, opt.timeout);
+      for (const e of got) if (e && byId.has(e.id) && validId(e)) { verified.get(e.id).add(url); hits++; outcome[url].verified = (outcome[url].verified || 0) + 1; }
+      done++;
+      if (tty) process.stderr.write(`\r\x1b[2K   ${done}/${reached.length} asked, ${hits} copies found`);
+    });
+    if (tty) process.stderr.write("\n");
+  }
+
+  // ---- update the registry
+  for (const [url, o] of Object.entries(outcome)) {
+    const e = (reg.relays[url] ||= { found: stamp }); e.lastTried = stamp;
+    const answers = Object.values(o.notes);
+    const held = (o.verified || 0) > 0 || answers.some(([s]) => s === "ok" || s === "duplicate");
+    if (held) { e.lastOk = stamp; e.deadCount = 0; delete e.deadReason; if (e.refused) delete e.refused[pk]; }
+    else if ((o.conn === "connect" || o.conn === "timeout") && DEAD.test(o.reason || "")) { e.deadCount = (e.deadCount || 0) + 1; e.deadReason = o.reason; }
+    else if (answers.length && answers.every(([s, r]) => s === "rejected" && FOR_GOOD.test(r))) {
+      e.refused ||= {}; const was = e.refused[pk];
+      e.refused[pk] = { reason: answers[0][1].slice(0, 120), count: (was?.count || 0) + 1, at: stamp };
+    } else if (o.conn === "done" || o.conn === "closed") e.deadCount = 0;
+  }
+  if (!opt.relays) saveRegistry(reg);
+
+  if (opt.out) {
+    writeFileSync(opt.out, JSON.stringify({ notes: notes.map((e) => e.id), at: stamp, skipped: Object.fromEntries(skipped),
+      results: Object.entries(outcome).map(([url, o]) => ({ url, ...o })) }, null, 1));
+    log(`   results written to ${opt.out}`);
+  }
+
+  const spread = (m) => { const h = [...m.values()].map((s) => s.size).sort((a, b) => a - b); return { min: h[0], max: h.at(-1), median: h[h.length >> 1] }; };
+  const c = spread(claimed), v = verified && spread(verified);
+  if (notes.length === 1) {
+    log(`${C.b}Note ${notes[0].id.slice(0, 12)}…: ${c.max} relays said they hold it${v ? `, ${v.max} sent it back when asked` : ""} (of ${relays.length} tried)${C.x}`);
+  } else {
+    log(`${C.b}${notes.length} notes, per note: ${c.min}–${c.max} relays said they hold it (median ${c.median})` +
+      (v ? `; ${v.min}–${v.max} sent it back when asked (median ${v.median})` : "") + ` (of ${relays.length} tried)${C.x}`);
+  }
   process.exit(0);
 }
 main().catch((e) => { log(C.r + e.stack + C.x); process.exit(1); });
