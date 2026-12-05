@@ -215,7 +215,7 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .mchart .months small{display:block;font-size:10px;opacity:.8}
 .sc .mchart .months em{font-style:normal}
 @media (max-width:420px){.sc .mchart .months em{display:none}}   /* a small phone: the months by their first letter */
-.sc .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sc .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}   /* for a screen reader only: a block, since a table will not shrink to it */
 @media (max-width:760px){
 .sc .moved{padding:10px 10px 8px}
 .sc .moved .mhead b{font-size:18px}
