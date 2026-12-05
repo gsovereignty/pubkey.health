@@ -20,6 +20,11 @@ Needs Node 18 or later; no packages. Node's own WebSocket is not used: it fails 
 a small client below speaks WebSocket over TLS held to HTTP/1.1, and its errors say what went wrong (DNS, refused, HTTP
 status, certificate). */
 
+/* Host-name lookups run on libuv's thread pool, 4 threads by default: a few dozen dead domains, each slow to fail,
+would hold all four, and live relays waiting behind them would time out before connecting. The pool is made only on
+first use, so setting its size here, before any lookup, still takes effect. */
+process.env.UV_THREADPOOL_SIZE ||= "128";
+
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import tls from "node:tls";
