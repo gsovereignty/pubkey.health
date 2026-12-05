@@ -258,8 +258,9 @@ stops blinking when the system asks for reduced motion.
 
 **The home page's head.** The home page has no header and no menus: the
 other pages keep theirs, and are reached from there by their addresses.
-It opens on the heading "> GENESIS-ERA COINS > ARE MOVING TO SAFETY",
-level with a chip for the connection to the Electrum servers and the
+It opens on the heading "> GENESIS-ERA COINS ARE MOVING TO SAFETY", on
+one line sized to fill the width it has (container query units: 42
+characters of about .61em each), level with a chip for the connection to the Electrum servers and the
 buttons at the top right. The chip is written in at build time as
 "[ TIP n ]", the chain tip on record, and `live.js` keeps it current:
 "● SYNCING n% · TIP n" (the dot blinking) while the page subscribes its
@@ -269,11 +270,16 @@ have told of (`blockchain.headers.subscribe` on each line), and
 "○ OFFLINE · TIP n" with no line up, n then the tip the page was built at.
 Hovering it says which servers, how far, and the build's block;
 directly below it a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
-utxo-filter --since genesis --until 2011-01-01 --script p2pk`; and four boxes with the value moved in
-the last 24 hours, 7 days, 30 days and 365 days, each with its count of outputs. `spends.js` works those out
+utxo-filter --since genesis --until 2011-01-01 --script p2pk`; and a bar chart
+"// MOVED_12M" of the BTC moved in each of the last twelve months (UTC,
+this month so far), headed by the twelve months' total and count of
+outputs. The axis tops out at a round number, with a value written on the
+largest month and on this one only; hovering a bar, or tapping it on a
+phone, shows the month's BTC and outputs, and a visually hidden table
+carries the same figures for a screen reader. `spends.js` works it out
 in the browser from the lines the page carries and what its own watching
 adds, by when each output was moved (a spend in the mempool counts from
-when it was seen), and works them out again each minute and on each change.
+when it was seen), and works it out again each minute and on each change.
 Beside the chain tip, an "[ AM I SAFE? ]" button opens a short note:
 coins are exposed once their public key is on the chain (paid straight
 to a key, or left on an address already spent from), covered while only
@@ -471,8 +477,11 @@ localhost the page sends nothing unless `?count=on` is in its address;
 them, or send events with the same tag.
 
 **On a phone.** Under 700px wide the two buttons sit side by side across
-the top, at full width, over the heading; the heading's size follows the
-screen's width so that its longer line just fits; the command wraps,
+the top, at full width, over the heading, which is on two lines there
+("> GENESIS-ERA COINS" and "> ARE MOVING TO SAFETY"), sized so that the
+longer just fits; between 700px and 1000px the buttons sit over the
+heading too, which keeps one line at full width; under 420px the chart's
+months are their first letter; the command wraps,
 breaking only between its words, with the chain tip under it. Under 900px
 each spend takes two lines, the amount and "moved … ago" with its "↗"
 on the first and "dormant since …" on the second, and tapping anywhere on

@@ -187,20 +187,41 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .tip[data-sync="off"]{color:var(--muted);text-shadow:none}
 .sc .tip[data-sync="off"] .dot{background:transparent;box-shadow:none;border:1px solid currentColor;box-sizing:border-box}
 @media (prefers-reduced-motion:reduce){.sc .tip[data-sync="sync"] .dot{animation:none;opacity:.6}}
-.sc h1.hero{display:block;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:.01em;margin:18px 0 22px;text-shadow:0 0 14px var(--glow)}
+/* the heading fills its width exactly: one line of 42 characters on a wide screen, two of at most 23 on a phone (a character is about .61em) */
+.sc h1.hero{display:block;font-size:22px;line-height:1.1;font-weight:700;letter-spacing:.01em;margin:18px 0 22px;text-shadow:0 0 14px var(--glow);container-type:inline-size;flex:1 1 auto;min-width:0}
 .sc h1.hero::before{content:none}
-.sc .moved{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);margin:0 0 22px}
-.sc .moved .cell{padding:12px 16px;border-left:1px dashed var(--line);display:flex;flex-direction:column;gap:2px;min-width:0}
-.sc .moved .cell:first-child{border-left:0}
-.sc .moved span,.sc .moved small{color:var(--muted);font-size:12px}
-.sc .moved b{font-size:24px;font-weight:700;color:var(--accent);text-shadow:0 0 8px var(--accent-glow);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc h1.hero .line{display:block;white-space:nowrap;font-size:min(40px,calc(100cqi / 25.8))}
+.sc h1.hero .two{display:none}
+@media (max-width:700px){
+.sc h1.hero .line{font-size:min(30px,calc(100cqi / 14.2))}
+.sc h1.hero span.two{display:inline}
+.sc h1.hero br.two{display:inline}
+}
+/* the value moved in each of the last twelve months: one series, its total over it */
+.sc .moved{border:1px solid var(--line);margin:0 0 22px;padding:12px 16px 10px}
+.sc .moved .mhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;margin-bottom:14px}
+.sc .moved .mhead span,.sc .moved .mhead small{color:var(--muted);font-size:12px}
+.sc .moved .mhead span{flex:1 0 100%}
+.sc .moved .mhead b{font-size:24px;font-weight:700;color:var(--accent);text-shadow:0 0 8px var(--accent-glow);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sc .mchart{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:150px auto;column-gap:8px}
+.sc .mchart .axis{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;margin:-7px 0}
+.sc .mchart .plot{position:relative;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border-bottom:1px solid var(--muted)}
+.sc .mchart .grid{position:absolute;left:0;right:0;border-top:1px dashed var(--line);pointer-events:none}
+.sc .mchart .col{position:relative;display:flex;align-items:flex-end;justify-content:center;cursor:default}
+.sc .mchart .col:hover{background:var(--accent-soft)}
+.sc .mchart .bar{display:block;width:min(56%,26px);background:var(--accent);box-shadow:0 0 8px var(--accent-glow)}
+.sc .mchart .val{position:absolute;left:0;right:0;margin-bottom:4px;text-align:center;font-size:11px;font-weight:500;color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+.sc .mchart .months{grid-column:2;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));color:var(--muted);font-size:11px;text-align:center;padding-top:4px}
+.sc .mchart .months small{display:block;font-size:10px;opacity:.8}
+.sc .mchart .months em{font-style:normal}
+@media (max-width:420px){.sc .mchart .months em{display:none}}   /* a small phone: the months by their first letter */
+.sc .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:760px){
-.sc h1.hero{font-size:clamp(17px,5.9vw,30px)}
-.sc .moved{grid-template-columns:repeat(2,minmax(0,1fr))}
-.sc .moved .cell:nth-child(3){border-left:0}
-.sc .moved .cell:nth-child(n+3){border-top:1px dashed var(--line)}
-.sc .moved b{font-size:16px}
-.sc .moved .cell{padding:10px 10px}
+.sc .moved{padding:10px 10px 8px}
+.sc .moved .mhead b{font-size:18px}
+.sc .mchart{grid-template-rows:110px auto;grid-template-columns:34px minmax(0,1fr);column-gap:6px}
+.sc .mchart .months{font-size:10px}
+.sc .mchart .val{font-size:10px}
 }
 .sc .totop{position:fixed;right:20px;bottom:20px;z-index:21;padding:10px 14px;min-height:44px;background:var(--bg);color:var(--accent);border:1px solid var(--accent);text-decoration:none;font-size:12px;letter-spacing:.08em;text-shadow:0 0 6px var(--accent-glow)}
 .sc .totop:hover{background:var(--accent);color:var(--bg);text-shadow:none}
@@ -222,6 +243,11 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 24px;margin-top:28px}
 .sc .head h1.hero{margin:0 0 22px}
 .sc .head .shell.top{margin:0;flex:none}
+@media (min-width:701px) and (max-width:1000px){         /* a tablet: the buttons over the heading, which has the width to itself */
+.sc .head{flex-wrap:wrap}
+.sc .head .shell.top{order:1;width:100%}
+.sc .head h1.hero{order:2;flex-basis:100%}
+}
 @media (max-width:700px){.sc .head{flex-direction:column-reverse;align-items:stretch}}
 .sc .shell .tip.phone{display:none}
 @media (max-width:700px){               /* a phone: the two buttons side by side over the heading, the tip under it with the command, which wraps */
@@ -246,6 +272,6 @@ background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,"SF Mono",SFMono
 .sc .wrap{padding:0 14px}
 .sc .spends li{font-size:12px;column-gap:8px}
 .sc .spends .go{margin-left:2px;padding:2px 4px}
-.sc .moved b{font-size:14px}
+.sc .moved .mhead b{font-size:16px}
 .sc .shell.top .follow summary{padding:6px 4px;letter-spacing:.02em;font-size:12px}
 }

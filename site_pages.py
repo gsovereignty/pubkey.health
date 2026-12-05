@@ -76,8 +76,6 @@ def spends(data, rows, watch=""):
     """
     tip = (f'<span class="tip" data-built="{data["tip"]}">[ TIP {data["tip"]:,} ]</span>'      # live.js makes it LIVE, SYNCING or OFFLINE
            if data.get("tip") else "")
-    windows = "".join(f'<div class="cell" data-window="{seconds}"><span>// MOVED_{name}</span><b>— BTC</b><small>&nbsp;</small></div>'
-                      for name, seconds in (("24H", 86400), ("7D", 7 * 86400), ("30D", 30 * 86400), ("1Y", 365 * 86400)))
     follow = ('<details class="follow"><summary>[ FOLLOW ME ]</summary><div class="menu">'
               '<a href="https://x.com/gsovereigntyg" target="_blank" rel="noopener">Twitter · @gsovereigntyg</a>'
               '<a href="https://primal.net/gsovereignty" target="_blank" rel="noopener">Nostr · gsovereignty</a></div></details>')
@@ -90,9 +88,9 @@ def spends(data, rows, watch=""):
             '</div></details>')
     words = "s@15171031~$ tail -f /var/log/utxo/spends.log | utxo-filter --since genesis --until 2011-01-01 --script p2pk".split()
     command = " ".join(f'<span class="w">{html.escape(word)}</span>' for word in words)   # each word whole: a phone breaks the line only between them
-    body = f"""<div class="head"><h1 class="hero">&gt; GENESIS-ERA COINS<br>&gt; ARE MOVING TO SAFETY<span class="cursor">_</span></h1><div class="shell top"><span class="right">{tip}{safe}{follow}</span></div></div>
+    body = f"""<div class="head"><h1 class="hero"><span class="line">&gt; GENESIS-ERA COINS <br class="two"><span class="two">&gt; </span>ARE MOVING TO SAFETY<span class="cursor">_</span></span></h1><div class="shell top"><span class="right">{tip}{safe}{follow}</span></div></div>
 <div class="shell cmd"><span>{command}</span>{tip.replace('class="tip"', 'class="tip phone"')}</div>
-<div class="moved" id="moved">{windows}</div>
+<section class="moved" id="moved" aria-labelledby="moved-title"><div class="mhead"><span id="moved-title">// MOVED_12M · BTC moved per month, UTC</span><b id="moved-total">— BTC</b><small id="moved-count">&nbsp;</small></div><div class="mchart" id="mchart" aria-hidden="true"></div><table class="sr" id="mtable"></table></section>
 <section class="pending" id="pending" hidden><h2>Mempool</h2><ul class="spends" id="unconfirmed"></ul></section>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>

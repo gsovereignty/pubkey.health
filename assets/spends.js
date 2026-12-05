@@ -24,18 +24,71 @@ their own above it, hidden while there are none.
     const MINUTE = 60, HOUR = 3600, DAY = 86400, MONTH = 365.25 * DAY / 12, YEAR = 365.25 * DAY;
     const list = document.getElementById("spends"), end = document.getElementById("more");
     const box = document.getElementById("pending"), waiting = document.getElementById("unconfirmed");
-    const cells = [...document.querySelectorAll("#moved [data-window]")];
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const amount = (sats) => `${(sats / 1e8).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BTC`;
+    const whole = (btc) => btc.toLocaleString("en-US", { maximumFractionDigits: 0 });
+    const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
-    function totals() {                 // the value moved in the last day, week, month and year: in the mempool or in a block, by when it was moved
-      const now = Date.now() / 1000;
-      for (const cell of cells) {
-        let sats = 0, count = 0;
-        for (const row of rows.values()) if (row.moved >= now - cell.dataset.window) { sats += row.sats || 0; count++; }
-        cell.querySelector("b").textContent = amount(sats);
-        cell.querySelector("small").textContent = `${count.toLocaleString("en-US")} output${count === 1 ? "" : "s"}`;
-      }
+    // the value moved in each of the last twelve months (UTC), this one so far: in the mempool or in a block, by when it was moved
+    const chartBox = document.getElementById("mchart"), table = document.getElementById("mtable");
+    const total = document.getElementById("moved-total"), outputs = document.getElementById("moved-count");
+    const tip = document.createElement("div");
+    tip.className = "tooltip";
+    tip.hidden = true;
+    (chartBox.closest(".sc") || document.body).appendChild(tip);   // inside the site's styles
+    let chartWas = "";
+    function nice(value) {              // the axis's top: a round number at or above the largest month, its half round too
+      if (value <= 0) return 1;
+      const power = 10 ** Math.floor(Math.log10(value));
+      return [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => m * power >= value) * power;
     }
+    function totals() {
+      const now = new Date(), year = now.getUTCFullYear(), month = now.getUTCMonth();
+      const months = Array.from({ length: 12 }, (_, i) => {
+        const at = new Date(Date.UTC(year, month - 11 + i, 1));
+        return { from: at / 1000, to: Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1) / 1000,
+                 name: MONTHS[at.getUTCMonth()], year: at.getUTCFullYear(), sats: 0, n: 0, now: i === 11 };
+      });
+      for (const row of rows.values()) {
+        if (row.moved < months[0].from) continue;
+        const m = months.find((each) => row.moved >= each.from && row.moved < each.to);
+        if (m) { m.sats += row.sats || 0; m.n++; }
+      }
+      const sats = months.reduce((sum, m) => sum + m.sats, 0), n = months.reduce((sum, m) => sum + m.n, 0);
+      const said = JSON.stringify(months.map((m) => [m.from, m.sats, m.n]));
+      if (said === chartWas) return;
+      chartWas = said;
+      total.textContent = amount(sats);
+      outputs.textContent = plural(n, "output");
+      const top = nice(Math.max(...months.map((m) => m.sats / 1e8)));
+      const biggest = months.reduce((best, m) => (m.sats > best.sats ? m : best), months[0]);
+      const label = (m) => `${m.name} ${m.year}${m.now ? " so far" : ""}: ${amount(m.sats)} · ${plural(m.n, "output")}`;
+      chartBox.innerHTML = `<div class="axis">${[top, top / 2, 0].map((v) => `<span>${whole(v)}</span>`).join("")}</div>`
+        + `<div class="plot"><i class="grid" style="bottom:50%"></i><i class="grid" style="bottom:100%"></i>`
+        + months.map((m, i) => {
+          const btc = m.sats / 1e8, height = (100 * btc) / top;
+          const shown = m.sats > 0 && (m === biggest || m.now);          // a value on the largest month and on this one, no more
+          return `<div class="col${m.now ? " now" : ""}" data-i="${i}">`
+            + (shown ? `<b class="val" style="bottom:${height}%">${whole(btc)}</b>` : "")
+            + `<i class="bar" style="height:${height}%"></i></div>`;
+        }).join("") + "</div>"
+        + `<div class="months">${months.map((m, i) => `<span>${m.name[0]}<em>${m.name.slice(1)}</em>${i === 0 || m.name === "Jan" ? `<small>${m.year}</small>` : ""}</span>`).join("")}</div>`;
+      chartBox.labels = months.map(label);
+      table.innerHTML = "<caption>BTC moved per month, the last twelve months (UTC)</caption><tr><th>Month</th><th>BTC</th><th>Outputs</th></tr>"
+        + months.map((m) => `<tr><td>${m.name} ${m.year}${m.now ? " (so far)" : ""}</td><td>${(m.sats / 1e8).toFixed(2)}</td><td>${m.n}</td></tr>`).join("");
+    }
+    const point = (col) => {            // the tooltip over a month: hovered, or tapped
+      if (!col) { tip.hidden = true; return; }
+      tip.textContent = chartBox.labels[col.dataset.i];
+      tip.hidden = false;
+      const box = col.getBoundingClientRect(), width = tip.offsetWidth;
+      tip.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, box.left + box.width / 2 - width / 2))}px`;
+      tip.style.top = `${Math.max(8, box.top - tip.offsetHeight - 6)}px`;
+    };
+    chartBox.addEventListener("pointerover", (event) => point(event.target.closest(".col")));
+    chartBox.addEventListener("pointerleave", () => point(null));
+    chartBox.addEventListener("click", (event) => point(event.target.closest(".col")));   // a tap, on a phone
+    window.addEventListener("scroll", () => point(null), { passive: true });
     const rows = new Map();              // output → { made, moved, sats, key, tx, mempool }
     let order = [], drawn = 0, target = FIRST;
 
@@ -49,7 +102,6 @@ their own above it, hidden while there are none.
       }
       return `${Math.round(s)} seconds ago`;
     }
-    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const day = (at) => { const d = new Date(at * 1000); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
     const when = (word, at) => (at ? `<span class="t" data-at="${at}" data-word="${word}">${word} ${ago(Date.now() / 1000 - at)}</span>`
                                    : '<span class="t">—</span>');
