@@ -425,13 +425,29 @@ async function main() {
     verified = new Map(notes.map((e) => [e.id, new Set()]));
     let done = 0, hits = 0;
     const ids = notes.map((e) => e.id);
-    await pool(reached, opt.concurrency, async (url) => {
-      const got = await query(url, { ids, limit: ids.length }, opt.timeout);
-      for (const e of got) if (e && byId.has(e.id) && validId(e)) { verified.get(e.id).add(url); hits++; outcome[url].verified = (outcome[url].verified || 0) + 1; }
+    /* Ask in chunks of 50 ids: some relays cap a filter's ids or its result count. A relay that has just taken many
+    notes often refuses or drops reads for a while, so one that claimed notes but sent none back is asked again after
+    a minute. */
+    const ask = async (url) => {
+      let n = 0;
+      for (let k = 0; k < ids.length; k += 50) {
+        const chunk = ids.slice(k, k + 50);
+        for (const e of await query(url, { ids: chunk, limit: chunk.length }, opt.timeout + 5))
+          if (e && byId.has(e.id) && validId(e) && !verified.get(e.id).has(url)) { verified.get(e.id).add(url); hits++; n++; }
+      }
+      outcome[url].verified = (outcome[url].verified || 0) + n;
       done++;
-      if (tty) process.stderr.write(`\r\x1b[2K   ${done}/${reached.length} asked, ${hits} copies found`);
-    });
+      if (tty) process.stderr.write(`\r\x1b[2K   ${done} asked, ${hits} copies found`);
+    };
+    await pool(reached, opt.concurrency, ask);
     if (tty) process.stderr.write("\n");
+    const again = reached.filter((u) => !outcome[u].verified && Object.values(outcome[u].notes).some(([s]) => s === "ok" || s === "duplicate"));
+    if (again.length) {
+      log(`${C.d}   ${count(again.length, "relay")} said they hold notes but sent none back; asking again in 60s${C.x}`);
+      await new Promise((r) => setTimeout(r, 60000));
+      await pool(again, opt.concurrency, ask);
+      if (tty) process.stderr.write("\n");
+    }
   }
 
   // ---- update the registry
