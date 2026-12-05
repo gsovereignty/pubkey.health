@@ -92,7 +92,7 @@ def spends(data, rows, watch=""):
     command = " ".join(f'<span class="w">{html.escape(word)}</span>' for word in words)   # each word whole: a phone breaks the line only between them
     body = f"""<div class="head"><h1 class="hero"><span class="line">&gt; GENESIS-ERA COINS <br class="two"><span class="two">&gt; </span>ARE MOVING TO SAFETY<span class="cursor">_</span></span></h1><div class="shell top"><span class="right">{tip}{safe}{follow}</span></div></div>
 <div class="shell cmd"><span>{command}</span>{tip.replace('class="tip"', 'class="tip phone"')}</div>
-<section class="moved" id="moved" aria-labelledby="moved-title"><div class="mhead"><span id="moved-title">// MOVED_12M · BTC moved per month, UTC</span><b id="moved-total">— BTC</b><small id="moved-count">&nbsp;</small></div><div class="mchart" id="mchart" aria-hidden="true"></div><div class="sr"><table id="mtable"></table></div></section>
+<section class="moved" id="moved" aria-labelledby="moved-title"><div class="mhead"><span id="moved-title">// Dormant pre-2011 P2PK UTXOs moved in the last 12 months</span><b id="moved-total">— BTC</b><small id="moved-count">&nbsp;</small></div><div class="mchart" id="mchart" aria-hidden="true"></div><div class="sr"><table id="mtable"></table></div></section>
 <section class="pending" id="pending" hidden><h2>Mempool</h2><ul class="spends" id="unconfirmed"></ul></section>
 <ul class="spends" id="spends"></ul>
 <div class="more" id="more"></div>

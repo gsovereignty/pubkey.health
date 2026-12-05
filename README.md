@@ -279,7 +279,7 @@ have told of (`blockchain.headers.subscribe` on each line), and
 Hovering it says which servers, how far, and the build's block;
 directly below it a shell line, `s@15171031~$ tail -f /var/log/utxo/spends.log |
 utxo-filter --since genesis --until 2011-01-01 --script p2pk`; and a bar chart
-"// MOVED_12M" of the BTC moved in each of the last twelve months (UTC,
+"// Dormant pre-2011 P2PK UTXOs moved in the last 12 months" of the BTC moved in each of the last twelve months (UTC,
 this month so far), headed by the twelve months' total and count of
 outputs. The axis tops out at a round number, with a value written on the
 largest month and on this one only; hovering a bar, or tapping it on a
