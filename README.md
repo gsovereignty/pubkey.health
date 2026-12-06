@@ -428,6 +428,25 @@ this machine it reads but does not write unless `?troll=on`, and
 `?relay=ws://127.0.0.1:8790&note=<id>&author=<key>` points it at
 `fake_relay.mjs` and a note of your own, to try it.
 
+**The tracker on nostr, and its heartbeat.** The always-on tracker
+publishes the same spend events a page does (`nostr.py`: the same tags,
+the same work), for every spend it records, in the mempool and again in a
+block, and on starting sends again those of the last three days. The one
+difference is its key: kept in `data/tracker-nostr.key` (made on first
+run, readable by its owner only, never in git), with the public half
+written into the home page by `build_site.py` (`"tracker"` in the page's
+data). While every watched output is subscribed, it also sends a heartbeat
+once a minute: kind 30078, `d` `pubkey.health:heartbeat` (a relay keeps
+the latest only), `t` `pubkey-health-heartbeat`, `tip` and `watched`. A
+page checks the BIP-340 signature of anything that claims the tracker's
+key (`visit.js` `verify`). A heartbeat from the last five minutes makes the
+chip LIVE at once, while the page's own subscribing goes on underneath
+(its progress is in the chip's title); with none, the chip is as before,
+SYNCING until the page has subscribed everything itself. The tracker's
+spend events are looked into first and are not counted against the 300
+hints; like anyone's, a spend is shown only once the servers show it.
+`--no-nostr` turns this off; `--once` and `--recheck` runs never send.
+
 **Pages tell each other, on nostr.** Each open page also listens on seven
 public relays (nos.lol, relay.primal.net, nostr.mom, relay.snort.social,
 offchain.pub, nostr.bitcoiner.social, nostr.data.haus) for spend events of

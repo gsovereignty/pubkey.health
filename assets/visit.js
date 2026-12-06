@@ -70,6 +70,20 @@ The signing is BIP-340 Schnorr over secp256k1, written out below, with SHA-256 f
     return join(b32(r[0]), b32(mod(k + e * d, N)));
   }
 
+  async function verify(pubkey, message, sig) {   // BIP-340: whether sig (64 bytes) signs message (32 bytes) under pubkey (32 bytes, x only)
+    const x = num(pubkey);
+    if (x >= P) return false;
+    const y2 = mod(x ** 3n + 7n);
+    let y = 1n;
+    for (let b = y2, e = (P + 1n) / 4n; e > 0n; e >>= 1n, b = mod(b * b)) if (e & 1n) y = mod(y * b);
+    if (mod(y * y) !== y2) return false;
+    const r = num(sig.subarray(0, 32)), s = num(sig.subarray(32));
+    if (r >= P || s >= N) return false;
+    const e = mod(num(await tagged("BIP0340/challenge", sig.subarray(0, 32), pubkey, message)), N);
+    const R = add(mul(s), mul(N - e, [x, y % 2n === 0n ? y : P - y]));
+    return !!R && R[1] % 2n === 0n && R[0] === r;
+  }
+
   // the key: kept in localStorage and in IndexedDB, each restoring the other
   function fresh() {
     for (;;) {
@@ -139,7 +153,7 @@ The signing is BIP-340 Schnorr over secp256k1, written out below, with SHA-256 f
     if (await send({ id, pubkey, created_at, kind: KIND, tags, content, sig })) await keep({ key: state.key, sent: day });
   }
 
-  window.dormantVisit = { sign, xonly };   // for checking the signing against BIP-340's own test vectors
+  window.dormantVisit = { sign, xonly, verify };   // for checking the signing against BIP-340's own test vectors
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(visit, 1500));
   else setTimeout(visit, 1500);
 })();

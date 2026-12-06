@@ -201,6 +201,8 @@ class Record:
         log.info("event %s: %s:%d %s%s(%s; %s)", kind, txid[:16], vout, f"by {spend_txid[:16]} " if spend_txid else "",
                  f"in block {height} " if height else "", note, source)
         self.dirty = True
+        if getattr(self, "nostr", None) is not None and kind in ("mempool", "confirmed") and spend_txid:
+            self.nostr.spend(txid, vout, spend_txid, height if kind == "confirmed" else 0)     # as a page would send it
 
     # the servers
 

@@ -45,6 +45,7 @@ import time
 from collections import Counter, deque
 from pathlib import Path
 
+import nostr
 import proof
 from electrum import ElectrumError, Feed
 from electrum_lookup import DEFAULT_SERVERS
@@ -225,6 +226,7 @@ class Tracker(Record, Watching):
         self.cover = {h: set() for h in self.order}  # script → the lines it is sent on, answered or not
         self.first = self.second = 0             # how far each pass has got through `order`
         self.compared_done = False
+        self.nostr, self.next_beat = None, 0.0  # spend events and heartbeats on nostr, under the tracker's own key (nostr.py): always-on runs only
 
     # sharing the watchlist out between the lines
 
@@ -396,10 +398,26 @@ class Tracker(Record, Watching):
         if now >= self.next_follow:
             self.next_follow = now + self.follow_every
             self.follow_tip()
+        if self.nostr is not None and now >= self.next_beat:     # a heartbeat, while every watched output is subscribed
+            self.next_beat = now + nostr.HEARTBEAT
+            if self.covered():
+                self.nostr.heartbeat(self.chain.height(), len(self.watch))
         if self.dirty and not self.building.is_set() and now >= self.rebuild_at:
             self.rebuild()
         if self.rechecked and self.stop_when_rechecked:
             self.stop()
+
+    def republish(self, seconds):
+        """The spends recorded lately sent again, as each stands now: a page built before them hears of them at once."""
+        since = int(time.time() - seconds)
+        with self.lock:
+            rows = self.db.execute("SELECT txid, vout, spend_txid, COALESCE(spend_height, 0) FROM outputs WHERE status = 'spent' "
+                                   "AND spend_txid IS NOT NULL AND updated_at >= ? UNION ALL "
+                                   "SELECT txid, vout, mempool_txid, 0 FROM outputs WHERE status = 'mempool' AND mempool_txid IS NOT NULL "
+                                   "AND updated_at >= ?", (since, since)).fetchall()
+        for row in rows:
+            self.nostr.spend(*row)
+        log.info("%d spend%s of the last %d h sent again on nostr", len(rows), "" if len(rows) == 1 else "s", seconds // 3600)
 
     def stop(self):
         self.running = False
@@ -481,6 +499,9 @@ def main():
                       "settled, and the site is written once at the end (some ten minutes on six lines)")
     mode.add_argument("--recheck", action="store_true", help="ask every watched script's history again, from the lines it is on, and exit")
     mode.add_argument("--smoke", action="store_true", help="one real recent spend through the four checks, and exit")
+    parser.add_argument("--no-nostr", action="store_true", help="publish no spend events or heartbeats on nostr (they are sent only "
+                        "when running until stopped)")
+    parser.add_argument("--nostr-key", type=Path, default=here / "data" / "tracker-nostr.key", help="the tracker's nostr key, made if missing")
     mode.add_argument("--check-starting", action="store_true", help="the starting data's block times against the chain on record, and exit")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(threadName)s %(message)s", stream=sys.stdout)
@@ -491,6 +512,11 @@ def main():
     if args.check_starting:
         checked, off = tracker.check_starting()
         raise SystemExit(1 if off else 0)
+    if not (args.no_nostr or args.once or args.recheck):
+        tracker.nostr = nostr.Publisher(nostr.load_key(args.nostr_key, make=True))
+        log.info("on nostr as %s: spend events as they are recorded, and a heartbeat every %d s while every output is watched",
+                 tracker.nostr.pubkey, nostr.HEARTBEAT)
+        tracker.republish(3 * 86400)
     tracker.run(once=args.once, until_recheck=args.recheck)
     if args.once and not getattr(tracker, "caught_up", False):
         raise SystemExit(1)                  # the site is written, but from less than all there is

@@ -29,6 +29,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+import nostr
 import site_pages
 from site_pages import EXPLORER, MONTHS, YEAR, day
 
@@ -265,7 +266,10 @@ def build(starting, tracker, site, indexer=None):
               for name in ("site.css", "site.js", "visit.js", "trollbox.js", "spends.js", "home.js", "flow.js", "outputs.js", "live.js")}
     site_pages.VERSION.clear()           # each page names its assets with their hashes, so that a new build is never drawn with old ones
     site_pages.VERSION.update({path.split("/", 1)[1]: hashlib.sha256(text.encode()).hexdigest()[:10] for path, text in assets.items()})
-    files = {"index.html": site_pages.spends({"explorer": EXPLORER, "watch": data["watch"], "servers": SERVERS, "tip": data["tracker"]["chain_tip"]}, lines, blob),
+    key = Path(tracker).with_name("tracker-nostr.key") if tracker else None     # the tracker's nostr key: its events and heartbeat are trusted
+    trusted = nostr.public_key(key) if key else None
+    files = {"index.html": site_pages.spends({"explorer": EXPLORER, "watch": data["watch"], "servers": SERVERS, "tip": data["tracker"]["chain_tip"],
+                                              "tracker": trusted}, lines, blob),
              "years.html": site_pages.years(data), "flow.html": site_pages.flow(data), "about.html": site_pages.about(dict(data, servers=SERVERS)),
              "outputs.html": site_pages.outputs(dict(data, outputs=listing(rows)))}
     files.update(assets)

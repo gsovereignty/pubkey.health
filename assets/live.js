@@ -274,10 +274,11 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
     const queue = [];
     const found = new Map();             // transaction:output → { entry, spends: Map(transaction → { tx, height, lines, at, time }) }
     const SETTLE = 1500;                 // both lines tell of a change within a moment of each other: it is looked into once, after that
-    const change = (entry, line) => {
+    const change = (entry, line, first) => {
       if (line) entry.lines.add(line);                                 // none: a relay told of it, and any line may be asked
-      entry.due = Date.now() + SETTLE;
-      if (!queue.includes(entry)) queue.push(entry);                 // and again whenever its status changes after: a spend in the mempool, mined
+      entry.due = Date.now() + (first ? 0 : SETTLE);
+      if (first) { const at = queue.indexOf(entry); if (at >= 0) queue.splice(at, 1); queue.unshift(entry); }   // the tracker's word: looked into first
+      else if (!queue.includes(entry)) queue.push(entry);            // and again whenever its status changes after: a spend in the mempool, mined
     };
     const look = async (entry) => {
       const line = [...entry.lines].reverse().find((l) => l.state === "up") || lines.find((l) => l.state === "up");
@@ -401,6 +402,7 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
     // the chip in the head: whether the page is caught up with the servers' tip. LIVE once some line has every output subscribed and no
     // spend is waiting to be looked into; SYNCING while it is getting there; OFFLINE with no line up, at the tip the page was built at
     const chips = [...document.querySelectorAll(".tip[data-built]")];
+    const ago = (at) => { const s = Math.max(0, Math.round(Date.now() / 1000 - at)); return s < 90 ? `${s} s ago` : `${Math.round(s / 60)} min ago`; };
     let chipWas = "";
     function renderChip() {
       if (!chips.length) return;
@@ -410,7 +412,14 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       const watched = once;
       const looking = queue.length + (busy ? 1 : 0);
       let sync, label, title;
-      if (!up.length) {
+      if (tracking() && (!tip || watched < hashes.length || looking)) {   // the tracker watches everything: live now, while this page catches up
+        sync = "live";
+        label = `LIVE · TIP ${nf(Math.max(tip, beat.tip))}`;
+        title = `Watched all the time by pubkey.health's own tracker: it last said so ${ago(beat.at)}, at block ${nf(beat.tip)}, with all `
+              + `${nf(beat.watched)} outputs not known spent subscribed. A spend it finds comes here on nostr at once, and is checked on the servers `
+              + `before it is shown. This page is also subscribing them itself: ${Math.floor((100 * watched) / Math.max(1, hashes.length))}% so far`
+              + (up.length ? `, on ${up.map((line) => line.name).join(" and ")}` : "") + `. The page was built at block ${nf(built)}.`;
+      } else if (!up.length) {
         sync = "off";
         label = `OFFLINE · TIP ${nf(built)}`;
         title = `No line to an Electrum server: the list is as the page was built, at block ${nf(built)}.`;
@@ -450,8 +459,28 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
     const zeros = (id) => { let n = 0; for (const c of id) { const v = parseInt(c, 16); if (v) return n + Math.clz32(v) - 28; n += 4; } return n; };
     const tagOf = (e, name) => (e.tags.find((t) => Array.isArray(t) && t[0] === name) || [])[1];
 
+    // the tracker's own events (nostr.py), under the key the page was built with: signatures checked, so they can be trusted
+    const TRUSTED = /^[0-9a-f]{64}$/.test(data.tracker || "") ? data.tracker : null;
+    const BEAT_TAG = "pubkey-health-heartbeat", BEAT_D = "pubkey.health:heartbeat", FRESH = 5 * 60;
+    let beat = null;                     // the latest heartbeat: { at, tip, watched }
+    const signed = async (e) => {
+      try {
+        if ((await digest(serial(e))) !== e.id || !/^[0-9a-f]{128}$/.test(e.sig || "")) return false;
+        const b = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+        return await window.dormantVisit.verify(b(e.pubkey), b(e.id), b(e.sig));
+      } catch { return false; }
+    };
+    async function heartbeat(e) {
+      if (!TRUSTED || e.pubkey !== TRUSTED || tagOf(e, "d") !== BEAT_D || (beat && e.created_at <= beat.at)) return;
+      if (!(await signed(e))) return;
+      const tip = Number(tagOf(e, "tip")), watched = Number(tagOf(e, "watched"));
+      if (Number.isInteger(tip) && tip > 0) beat = { at: e.created_at, tip, watched };
+    }
+    const tracking = () => beat && Date.now() / 1000 - beat.at < FRESH;     // the tracker has said, lately, that it watches everything
+
     async function hear(e) {                       // an event from a relay: well formed, its work done, about an output on the list
       if (!e || typeof e.id !== "string" || seen.has(e.id) || e.kind !== KIND || !Array.isArray(e.tags)) return;
+      if (TRUSTED && e.pubkey === TRUSTED && tagOf(e, "t") === BEAT_TAG) return heartbeat(e);
       seen.add(e.id);
       if (tagOf(e, "t") !== TAG) return;
       const m = /^pubkey\.health:spend:([0-9a-f]{64}):(\d+)$/.exec(tagOf(e, "d") || "");
@@ -465,7 +494,8 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
       said.push({ tx, height });
       claims.set(key, said);
       heard++;
-      if (hints++ < HINTS) change(entry);           // looked into on the servers, as a change is
+      if (TRUSTED && e.pubkey === TRUSTED && (await signed(e))) change(entry, null, true);   // the tracker's: no limit, and first
+      else if (hints++ < HINTS) change(entry);      // anyone's: looked into on the servers, as a change is
     }
     const named = (key, spend) => (claims.get(key) || []).some((c) => c.tx === spend.tx && (c.height > 0) === (spend.height > 0));
 
@@ -511,6 +541,7 @@ and as much in a block or not), it waits a moment, 2 to 15 s, and if none has co
         socket.onopen = () => {
           this.up = true;
           socket.send(JSON.stringify(["REQ", "spends", { kinds: [KIND], "#t": [TAG], since: Math.floor(Date.now() / 1000) - SINCE, limit: 1000 }]));
+          if (TRUSTED) socket.send(JSON.stringify(["REQ", "beat", { kinds: [KIND], authors: [TRUSTED], "#d": [BEAT_D], limit: 1 }]));
         };
         socket.onmessage = (m) => { try { const [word, , e] = JSON.parse(m.data); if (word === "EVENT") hear(e); } catch { /* not for us */ } };
         socket.onclose = () => {
