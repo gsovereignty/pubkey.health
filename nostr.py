@@ -250,10 +250,12 @@ class Relay:
 
     def publish(self, events):
         """Send the events and wait for the relay's OK to each: {event id: (accepted, message)} for those it answered in time."""
-        for e in events:
+        for at, e in enumerate(events):        # ten a second: a relay that limits bursts takes them all
+            if at and at % 10 == 0:
+                time.sleep(1)
             self._frame(0x1, json.dumps(["EVENT", e], separators=(",", ":")).encode())
         wanted, said = {e["id"] for e in events}, {}
-        end = time.time() + self.wait
+        end = time.time() + self.wait + len(events) / 10
         while wanted - said.keys() and time.time() < end:
             self.sock.settimeout(max(0.1, end - time.time()))
             try:
@@ -319,7 +321,7 @@ class Publisher:
         for t in threads:
             t.start()
         for t in threads:
-            t.join(WAIT * 3)
+            t.join(WAIT * 3 + len(events) / 5)
         spends = sum(1 for e in events if ["t", SPEND_TAG] in e["tags"])
         what = (f"{spends} spend event{'s' if spends != 1 else ''}" if spends else "") + (" and " if spends and len(events) > spends else "") \
             + ("a heartbeat" if len(events) > spends else "")
