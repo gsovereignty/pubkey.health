@@ -4,12 +4,10 @@
 # this stops and starts it again. It needs neither the node, the scan nor
 # the peer helper, and touches none of them.
 #
-# The tracker is not a LaunchAgent: it is run by hand, now and then, with
-# update.sh. An always-on tracker job left by an earlier version of this
-# script is stopped and removed.
+# The tracker is its own LaunchAgent (install_tracker_launchd.sh), or is run
+# by hand with update.sh; this leaves it as it is.
 set -eu
 DIR="$(cd "$(dirname "$0")" && pwd)"
-TRACKER="local.sleeping-coins-tracker"
 SITE="local.sleeping-coins-site"
 DOMAIN="gui/$(id -u)"
 PORT="${PORT:-8767}"
@@ -62,8 +60,6 @@ plist "$SITE" "$PYTHON" -m http.server "$PORT" --bind 127.0.0.1 --directory "$DI
   <key>StandardErrorPath</key><string>$DIR/data/logs/site.log</string>
 EOF
 
-launchctl bootout "$DOMAIN/$TRACKER" 2>/dev/null || true          # the always-on tracker of an earlier version
-rm -f "$HOME/Library/LaunchAgents/$TRACKER.plist"
 launchctl bootout "$DOMAIN/$SITE" 2>/dev/null || true
 launchctl bootstrap "$DOMAIN" "$HOME/Library/LaunchAgents/$SITE.plist"
 echo "installed: the site's local copy ($SITE) at http://127.0.0.1:$PORT; its log in $DIR/data/logs/"

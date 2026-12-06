@@ -7,10 +7,12 @@
 # tracker.py --once opens six lines to public Electrum servers, shares every
 # output believed unspent out between them (each on two), proves and records each spend made
 # since the last run, writes site/ and stops: some ten minutes, most of
-# it subscribing at a batch a second. Nothing runs between updates; the
-# home page's own watching covers what happens in the meantime. If the
-# tracker does not catch up, nothing is published. The run is also logged
-# to data/logs/update.log.
+# it subscribing at a batch a second. If the tracker does not catch up,
+# nothing is published. The run is also logged to data/logs/update.log.
+#
+# If the tracker runs all the time (install_tracker_launchd.sh), it keeps
+# site/ up to date already: there is nothing to catch up, and this only
+# publishes.
 set -eu
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
@@ -21,9 +23,14 @@ case "${1:-}" in
   "") ;;
   *) echo "usage: $0 [--no-publish]" >&2; exit 2 ;;
 esac
-if pgrep -f "tracker.py" >/dev/null 2>&1; then
-  echo "a tracker is running already: wait for it, or stop it, first" >&2
+if pgrep -f "tracker.py --once" >/dev/null 2>&1; then
+  echo "an update is running already: wait for it first" >&2
   exit 1
+fi
+if pgrep -f "tracker.py" >/dev/null 2>&1; then         # the always-on tracker keeps site/ up to date
+  echo "the tracker is running all the time: site/ is up to date, nothing to catch up"
+  if [ "$publish" = 1 ]; then ./publish.sh; fi
+  exit 0
 fi
 mkdir -p data/logs
 status="$(mktemp)"

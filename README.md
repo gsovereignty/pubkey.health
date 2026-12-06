@@ -22,7 +22,8 @@ python3 test_tracker.py                         # offline tests, against stand-i
 python3 tracker.py --smoke                      # one real recent spend through the four checks, and nothing else
 python3 build_site.py                           # the site, once, into site/
 ./install_site_launchd.sh                       # a local copy of the site, as a LaunchAgent
-./update.sh                                     # now and then, by hand: catch up, write site/, publish
+./install_tracker_launchd.sh                    # the tracker, always on, as a LaunchAgent: records first-seen times
+./update.sh                                     # publish (and, if the tracker is not always on, catch up first)
 ```
 
 `data/` and `site/` are not in git. `data/starting.sqlite` and
@@ -38,11 +39,22 @@ repository's `mint_pre2011.py`.
 
 | what | script | runs | listens on | log |
 |---|---|---|---|---|
-| the tracker, on no node | `tracker.py --once`, by `update.sh` | by hand, now and then | nothing: it only makes connections out | `data/logs/update.log` |
+| the tracker, on no node | `tracker.py` | LaunchAgent `local.sleeping-coins-tracker`, always on | nothing: it only makes connections out | `data/logs/tracker.log` |
+| or, without it | `tracker.py --once`, by `update.sh` | by hand, now and then | the same | `data/logs/update.log` |
 | the site's local copy | `python3 -m http.server` | LaunchAgent `local.sleeping-coins-site` | http://127.0.0.1:8767, loopback only | `data/logs/site.log` |
 
-**Updating the site's data.** The tracker does not run all the time.
-`./update.sh` runs `tracker.py --once`: it opens six lines to public
+**The tracker, always on.** `./install_tracker_launchd.sh` runs
+`tracker.py` with no option as the LaunchAgent `local.sleeping-coins-tracker`:
+it starts at login, is restarted if it exits, keeps the six lines open and
+`site/` rebuilt as spends happen, and records each spend when it first
+shows in the mempool (`events`, kind `mempool`, `at`) as well as when it
+confirms. Those first-seen times are much closer to when a spend was sent
+than its block's time, which on the December 2026 run lagged by a median
+of about 100 minutes and up to seven hours. It does not publish: while it
+runs, `./update.sh` only publishes `site/` as it stands. To stop it,
+`launchctl bootout gui/$(id -u)/local.sleeping-coins-tracker`.
+
+**Updating the site's data without it.** `./update.sh` runs `tracker.py --once`: it opens six lines to public
 Electrum servers, shares the watched outputs out between them (each on two
 servers of different operators), proves and records every spend made
 since the last run (a status other than the one last said of a script is
@@ -54,12 +66,9 @@ you. The daily re-check is left out of these runs (`python3 tracker.py --recheck
 from what it has, exits 1, and nothing is published. Between runs, the
 home page's own watching shows what is moving.
 
-`tracker.py` with no option still runs until stopped, keeping the site
-rebuilt, for anyone who wants it always on. An earlier version installed
-it as the LaunchAgent `local.sleeping-coins-tracker`;
-`./install_site_launchd.sh` removes that job and installs only the site's
-local copy, which starts at login and is restarted by launchd if it
-exits. To stop it:
+`./install_site_launchd.sh` installs the site's local copy, which starts
+at login and is restarted by launchd if it exits; it leaves the tracker's
+job as it is. To stop it:
 
 ```sh
 launchctl bootout gui/$(id -u)/local.sleeping-coins-site
