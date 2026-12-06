@@ -435,7 +435,7 @@ block, and on starting sends again those of the last three days. The one
 difference is its key: kept in `data/tracker-nostr.key` (made on first
 run, readable by its owner only, never in git), with the public half
 written into the home page by `build_site.py` (`"tracker"` in the page's
-data). While every watched output is subscribed, it also sends a heartbeat
+data). While every watched output is subscribed on a line (one at least), it also sends a heartbeat
 once a minute: kind 30078, `d` `pubkey.health:heartbeat` (a relay keeps
 the latest only), `t` `pubkey-health-heartbeat`, `tip` and `watched`. A
 page checks the BIP-340 signature of anything that claims the tracker's

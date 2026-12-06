@@ -398,10 +398,11 @@ class Tracker(Record, Watching):
         if now >= self.next_follow:
             self.next_follow = now + self.follow_every
             self.follow_tip()
-        if self.nostr is not None and now >= self.next_beat:     # a heartbeat, while every watched output is subscribed
+        if self.nostr is not None and now >= self.next_beat:     # a heartbeat, while every watched output is subscribed on a line at least
             self.next_beat = now + nostr.HEARTBEAT
-            if self.covered():
-                self.nostr.heartbeat(self.chain.height(), len(self.watch))
+            once, _, total, _ = self.coverage()
+            if once >= total:
+                self.nostr.heartbeat(self.chain.height(), total)
         if self.dirty and not self.building.is_set() and now >= self.rebuild_at:
             self.rebuild()
         if self.rechecked and self.stop_when_rechecked:
