@@ -445,7 +445,7 @@ chip LIVE at once, while the page's own subscribing goes on underneath
 SYNCING until the page has subscribed everything itself. The tracker's
 spend events are looked into first and are not counted against the 300
 hints; like anyone's, a spend is shown only once the servers show it.
-`--no-nostr` turns this off; `--once` and `--recheck` runs never send.
+After a start the first heartbeat comes once the lines have every output, some ten minutes; until then the tracker logs how far they have got each minute. `--no-nostr` turns this off; `--once` and `--recheck` runs never send.
 
 **Pages tell each other, on nostr.** Each open page also listens on seven
 public relays (nos.lol, relay.primal.net, nostr.mom, relay.snort.social,

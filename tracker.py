@@ -226,7 +226,7 @@ class Tracker(Record, Watching):
         self.cover = {h: set() for h in self.order}  # script → the lines it is sent on, answered or not
         self.first = self.second = 0             # how far each pass has got through `order`
         self.compared_done = False
-        self.nostr, self.next_beat = None, 0.0  # spend events and heartbeats on nostr, under the tracker's own key (nostr.py): always-on runs only
+        self.nostr, self.next_beat, self.beating = None, 0.0, False   # spend events and heartbeats on nostr (nostr.py): always-on runs only
 
     # sharing the watchlist out between the lines
 
@@ -400,9 +400,18 @@ class Tracker(Record, Watching):
             self.follow_tip()
         if self.nostr is not None and now >= self.next_beat:     # a heartbeat, while every watched output is subscribed on a line at least
             self.next_beat = now + nostr.HEARTBEAT
-            once, _, total, _ = self.coverage()
+            once, twice, total, _ = self.coverage()
             if once >= total:
+                if not self.beating:
+                    log.info("every watched output is subscribed: a heartbeat on nostr every %d s from now", nostr.HEARTBEAT)
+                self.beating = True
                 self.nostr.heartbeat(self.chain.height(), total)
+            else:
+                if self.beating:
+                    log.info("not every watched output is subscribed now (%d of %d): no heartbeat until they are", once, total)
+                else:
+                    log.info("subscribed: %d of %d on a line, %d on two; the heartbeat waits for all on one", once, total, twice)
+                self.beating = False
         if self.dirty and not self.building.is_set() and now >= self.rebuild_at:
             self.rebuild()
         if self.rechecked and self.stop_when_rechecked:
